@@ -44,7 +44,20 @@ h4 { margin: 0 0 10px 0; font-size: 15px; }
 .search-box td:first-child { width: 42%; padding-right: 6px; }
 .search-box input { width: 100%; padding: 5px 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 12px; box-sizing: border-box; }
 .empty-note { color: #777; padding: 20px; text-align: center; border: 1px dashed #ccc; border-radius: 6px; margin: 6px; }
-.backup-note { margin-top: 20px; padding: 10px; border: 1px dashed #bbb; border-radius: 6px; color: #666; font-size: 12px; }
+
+/* Панель актуальных стационарных пациентов */
+.active-panel { background: #e8f5e9; border: 1px solid #a5d6a7; border-radius: 6px; padding: 10px; margin-bottom: 12px; }
+.active-panel h5 { margin: 0 0 8px 0; font-size: 13px; color: #2e7d32; }
+.active-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.active-card { background: #fff; border: 1px solid #a5d6a7; border-radius: 6px; padding: 6px 10px; cursor: pointer; font-size: 13px; }
+.active-card:hover { background: #f1f8e9; }
+.active-card .ac-num { font-weight: bold; color: #2e7d32; }
+.active-none { color: #555; font-size: 13px; }
+
+/* Подсветка листов, которым нужно назначение прямо сейчас */
+tr.needs-now, .active-card.needs-now { background: #fff3cd !important; box-shadow: inset 3px 0 0 #f57c00; }
+tr.needs-now:hover { background: #ffe9a8 !important; }
+.needs-now-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 8px; background: #f57c00; color: #fff; font-size: 11px; font-weight: bold; white-space: nowrap; }
 
 /* ===== Шапка листа ===== */
 .header-block { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
@@ -122,7 +135,7 @@ tr[data-route="инфузия"] .drug-name-cell { background: #f3e5f5; }
 @media print {
     body { background: #fff; }
     .container { max-width: none; padding: 0; }
-    .topbar, .controls, .action-buttons-wrapper, .list-controls, .backup-note, .now-alert, #copy-modal { display: none !important; }
+    .topbar, .controls, .action-buttons-wrapper, .list-controls, .now-alert, #copy-modal, .active-panel { display: none !important; }
     .table-wrapper { border: none; overflow: visible; }
     table { min-width: 0; }
     th, td { font-size: 9px; padding: 2px; }
@@ -137,6 +150,10 @@ tr[data-route="инфузия"] .drug-name-cell { background: #f3e5f5; }
 <!-- ЭКРАН 1: СПИСОК ЛИСТОВ -->
 <div id="list-screen" class="container">
     <h3>Листы стационарного лечения</h3>
+    <div class="active-panel" id="active-panel">
+        <h5>🐾 Сейчас в стационаре</h5>
+        <div id="active-list" class="active-list"></div>
+    </div>
     <div class="list-controls">
         <button id="new-sheet-btn" class="add-btn">+ Новый лист</button>
         <button id="export-btn" class="action-btn">⬇ Экспорт данных</button>
@@ -171,7 +188,6 @@ tr[data-route="инфузия"] .drug-name-cell { background: #f3e5f5; }
             </table>
         </div>
     </div>
-    <div class="backup-note"></div>
 </div>
 
 <!-- ЭКРАН 2: ЛИСТ -->
@@ -262,6 +278,7 @@ tr[data-route="инфузия"] .drug-name-cell { background: #f3e5f5; }
     <div class="action-buttons-wrapper">
         <button id="btn-print" class="action-btn print-btn">🖨️ Печать</button>
         <button id="btn-save-pdf" class="action-btn pdf-btn">📄 Сохранить в PDF</button>
+        <button id="btn-email" class="action-btn email-btn">✉ На почту</button>
     </div>
 </div>
 
@@ -754,6 +771,54 @@ function clearAllMarks(){
     scheduleSave();
 }
 
+// ==================== АКТУАЛЬНОСТЬ И НАЗНАЧЕНИЯ «СЕЙЧАС» ====================
+// Лист актуален до 9:00 следующего дня после даты листа
+function isSheetActive(rec){
+    const d = (rec.data && rec.data.fields && rec.data.fields['treatment-date']) || '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+    const deadline = new Date(d + 'T09:00:00');
+    deadline.setDate(deadline.getDate() + 1); // 9:00 следующего дня после даты листа
+    return Date.now() < deadline.getTime();
+}
+
+// Есть ли у листа непоставленное назначение на текущий час
+function isDueNow(rec){
+    const d = (rec.data && rec.data.fields && rec.data.fields['treatment-date']) || '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+    const start = new Date(d + 'T09:00:00');
+    const diffHours = Math.floor((Date.now() - start.getTime()) / 3600000);
+    if (diffHours < 0 || diffHours > 23) return false;
+    const schedule = (rec.data && rec.data.schedule) || [];
+    return schedule.some(it => it.marks && it.marks[diffHours] === '*');
+}
+
+function renderActivePanel(){
+    const listEl = document.getElementById('active-list');
+    if (!listEl) return;
+    const active = loadStore().filter(isSheetActive).sort((a, b) => (a.num || 0) - (b.num || 0));
+    listEl.innerHTML = '';
+    if (!active.length) {
+        listEl.innerHTML = '<span class="active-none">Сейчас активных листов нет — всех выписали 🙂</span>';
+        return;
+    }
+    active.forEach(rec => {
+        const fld = (rec.data && rec.data.fields) || {};
+        const card = document.createElement('div');
+        card.className = 'active-card';
+        const num = document.createElement('span');
+        num.className = 'ac-num';
+        num.textContent = '№' + (rec.num || '—');
+        card.appendChild(num);
+        const label = (fld['patient-name'] || 'без клички') +
+            (fld['owner-surname'] ? ' (' + fld['owner-surname'] + ')' : '') +
+            ' — ' + fmtDate(fld['treatment-date']);
+        card.appendChild(document.createTextNode(' ' + label));
+        if (isDueNow(rec)) card.classList.add('needs-now');
+        card.addEventListener('click', () => { location.hash = 'sheet=' + rec.id; });
+        listEl.appendChild(card);
+    });
+}
+
 // ==================== ПЕРЕНОС ИЗ ДРУГОГО ЛИСТА ====================
 function openCopyPicker(){
     const modal = document.getElementById('copy-modal');
@@ -787,10 +852,12 @@ function copyFromSheet(rec){
     const d = rec.data;
     if (!d) return;
     const fld = d.fields || {};
+    // Данные верхнего левого блока
     ['patient-name', 'owner-surname', 'species', 'breed', 'gender', 'age'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = fld[id] || '';
     });
+    // Диагнозы
     const container = document.getElementById('diagnoses-container');
     if (container) {
         container.innerHTML = '';
@@ -804,6 +871,7 @@ function copyFromSheet(rec){
             container.appendChild(row);
         });
     }
+    // Назначения: только заполненные строки, без пометок по часам
     const rows = (d.schedule || []).filter(it => ((it.drug || '') + (it.dose || '')).trim());
     const tbody = document.getElementById('schedule-body');
     if (tbody) {
@@ -858,29 +926,72 @@ function updateHeaderAndTitle(){
     document.title = parts.length ? parts.join(', ') + ' — ' + baseTextBody : baseTextBody;
 }
 
+// ==================== PDF И ПОЧТА ====================
+// Готовит PDF из текущего листа; общий код для «Сохранить в PDF» и «На почту»
+async function buildPdfDoc(){
+    if (!window.html2canvas || !window.jspdf) {
+        alert('Библиотеки PDF недоступны (нужен интернет). Используйте «Печать» → «Сохранить как PDF» в меню браузера.');
+        window.print();
+        return null;
+    }
+    const container = document.getElementById('sheet-screen');
+    const canvas = await window.html2canvas(container, { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false });
+    const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    const pw = doc.internal.pageSize.getWidth();
+    const ph = doc.internal.pageSize.getHeight();
+    let w = pw - 10, h = canvas.height * w / canvas.width;
+    if (h > ph - 10) { h = ph - 10; w = canvas.width * h / canvas.height; }
+    doc.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG', (pw - w) / 2, 5, w, h, '', '', 'FAST');
+    const filename = (document.title || 'Лист').replace(/[\\/:*?"<>|]/g, '_') + '.pdf';
+    return { doc: doc, filename: filename };
+}
+
 async function savePdf(){
     const btn = document.getElementById('btn-save-pdf');
     const originalText = btn.textContent;
     btn.disabled = true;
     btn.textContent = '💾 Сохранение...';
     try {
-        if (!window.html2canvas || !window.jspdf) {
-            alert('Библиотеки PDF недоступны (нужен интернет). Используйте «Печать» → «Сохранить как PDF» в меню браузера.');
-            window.print();
-            return;
-        }
-        const container = document.getElementById('sheet-screen');
-        const canvas = await window.html2canvas(container, { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false });
-        const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-        const pw = doc.internal.pageSize.getWidth();
-        const ph = doc.internal.pageSize.getHeight();
-        let w = pw - 10, h = canvas.height * w / canvas.width;
-        if (h > ph - 10) { h = ph - 10; w = canvas.width * h / canvas.height; }
-        doc.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG', (pw - w) / 2, 5, w, h, '', '', 'FAST');
-        doc.save((document.title || 'Лист').replace(/[\\/:*?"<>|]/g, '_') + '.pdf');
+        const result = await buildPdfDoc();
+        if (result) result.doc.save(result.filename);
     } catch (err) {
         console.error('Ошибка при создании PDF:', err);
         alert('Не удалось создать PDF. Используйте «Печать» → «Сохранить как PDF».');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = originalText;
+    }
+}
+
+async function sendByEmail(){
+    const email = prompt('На какую почту отправить лист?',
+        localStorage.getItem('vet_email') || '');
+    if (email === null) return; // отмена
+    const addr = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr)) {
+        alert('Адрес почты выглядит некорректно. Попробуйте ещё раз.');
+        return;
+    }
+    localStorage.setItem('vet_email', addr);
+
+    const btn = document.getElementById('btn-email');
+    const originalText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '✉ Готовим...';
+    try {
+        const result = await buildPdfDoc();
+        if (!result) return;
+        // PDF скачивается — вложение нужно прикрепить к письму вручную
+        result.doc.save(result.filename);
+        const subject = 'Лист стационарного лечения: ' + (document.title || '').replace(' — ' + baseTextBody, '');
+        const body = 'Здравствуйте!\n\nВо вложении — лист стационарного лечения (' + result.filename + ').\n\nС уважением.';
+        window.location.href = 'mailto:' + addr +
+            '?subject=' + encodeURIComponent(subject) +
+            '&body=' + encodeURIComponent(body);
+        alert('PDF листа скачан, почтовая программа открыта.\nПрикрепите скачанный файл к письму и отправьте — браузер не может вложить файл в письмо автоматически.');
+    } catch (err) {
+        console.error('Ошибка при подготовке письма:', err);
+        alert('Не удалось подготовить письмо. Скачайте PDF кнопкой «Сохранить в PDF» и отправьте вручную.');
     } finally {
         btn.disabled = false;
         btn.textContent = originalText;
@@ -944,6 +1055,13 @@ function renderList(){
         tr.querySelector('.c-name').textContent = row.name;
         tr.querySelector('.c-diag').textContent = row.diag;
         tr.querySelector('.c-date').textContent = row.date;
+        if (isDueNow(rec)) {
+            tr.classList.add('needs-now');
+            const badge = document.createElement('span');
+            badge.className = 'needs-now-badge';
+            badge.textContent = '🔔';
+            tr.querySelector('.num-cell').appendChild(badge);
+        }
         const delBtn = document.createElement('button');
         delBtn.className = 'del-row-btn';
         delBtn.textContent = '✕';
@@ -960,6 +1078,7 @@ function renderList(){
         tbody.appendChild(tr);
     });
     if (emptyEl) emptyEl.hidden = shown > 0;
+    renderActivePanel();
 }
 
 function showListScreen(){
@@ -1001,6 +1120,7 @@ document.addEventListener('DOMContentLoaded', () => {
         saveStore(list);
         cloudSave(rec);
         location.hash = 'sheet=' + id;
+        // У нового листа сразу ставим сегодняшнюю дату
         setTimeout(() => {
             const dateInput = document.getElementById('treatment-date');
             if (dateInput && !dateInput.value) dateInput.value = new Date().toISOString().slice(0, 10);
@@ -1048,6 +1168,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('clear-marks-btn').addEventListener('click', clearAllMarks);
     document.getElementById('btn-print').addEventListener('click', () => window.print());
     document.getElementById('btn-save-pdf').addEventListener('click', savePdf);
+    document.getElementById('btn-email').addEventListener('click', sendByEmail);
 
     document.getElementById('copy-data-btn').addEventListener('click', openCopyPicker);
     document.getElementById('copy-cancel').addEventListener('click', function(){
@@ -1101,6 +1222,12 @@ document.addEventListener('DOMContentLoaded', () => {
     // Облако: первичная загрузка и живая подписка
     syncFromCloud();
     watchCloud();
+
+    // Минутный цикл: панель стационара, журнал и подсветки не устаревают
+    setInterval(function(){
+        renderActivePanel();
+        if (!document.getElementById('list-screen').hidden) renderList();
+    }, 60000);
     setInterval(checkNow, 10000);
 });
 })();
