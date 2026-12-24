@@ -1,0 +1,1109 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ветеринарные листы</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; margin: 0; background: #f0f2f5; color: #222; font-size: 14px; }
+.container { max-width: 1100px; margin: 0 auto; padding: 12px; }
+h3 { margin: 10px 0; }
+h4 { margin: 0 0 10px 0; font-size: 15px; }
+
+.topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.save-status { font-size: 12px; font-weight: bold; padding: 4px 10px; border-radius: 6px; }
+.save-status.ok { background: #e8f5e9; color: #2e7d32; }
+.save-status.error { background: #ffebee; color: #c62828; }
+.save-status.warn { background: #fff8e1; color: #8a6d00; }
+
+/* Кнопки */
+.add-btn { padding: 8px 14px; background: #4CAF50; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; }
+.add-btn:hover { background: #388E3C; }
+.remove-btn { padding: 8px 14px; background: #f44336; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; }
+.remove-btn:disabled { background: #bbb; cursor: default; }
+.clear-btn { padding: 8px 14px; background: #9e9e9e; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; }
+.action-btn { padding: 8px 14px; background: #1976D2; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; }
+.action-btn:active { opacity: .8; }
+.import-label { display: inline-block; }
+
+/* ===== Титульная страница: журнал листов ===== */
+.list-controls { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.list-layout { display: flex; gap: 14px; align-items: flex-start; }
+.list-table-wrap { flex: 1; min-width: 0; background: #fff; border: 1px solid #ccc; border-radius: 6px; overflow-x: auto; padding: 0 0 4px 0; }
+#sheets-table { min-width: 640px; border-collapse: collapse; width: 100%; }
+#sheets-table th, #sheets-table td { padding: 7px 8px; font-size: 13px; text-align: left; border-bottom: 1px solid #eee; }
+#sheets-table th { background: #eef2f7; white-space: nowrap; }
+#sheets-table tbody tr:hover { background: #f5f9ff; cursor: pointer; }
+.num-cell { font-weight: bold; }
+.del-row-btn { padding: 3px 8px; background: #f44336; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; }
+.search-box { width: 230px; flex-shrink: 0; background: #fff; border: 1px solid #ccc; border-radius: 6px; padding: 10px; }
+.search-box h5 { margin: 0 0 8px 0; font-size: 13px; }
+.search-box table { width: 100%; border-collapse: collapse; min-width: 0; }
+.search-box td { border: none; padding: 3px 0; font-size: 12px; color: #444; }
+.search-box td:first-child { width: 42%; padding-right: 6px; }
+.search-box input { width: 100%; padding: 5px 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 12px; box-sizing: border-box; }
+.empty-note { color: #777; padding: 20px; text-align: center; border: 1px dashed #ccc; border-radius: 6px; margin: 6px; }
+.backup-note { margin-top: 20px; padding: 10px; border: 1px dashed #bbb; border-radius: 6px; color: #666; font-size: 12px; }
+
+/* ===== Шапка листа ===== */
+.header-block { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.date-wrapper { white-space: nowrap; }
+.field-input { width: 100%; padding: 5px 7px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; font-family: inherit; }
+.full-note-input { width: 100%; padding: 6px 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; font-family: inherit; resize: vertical; }
+
+/* ===== Верхний блок из трёх боксов ===== */
+.top-row { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0; }
+.card { background: #fff; border: 1px solid #ccc; border-radius: 6px; padding: 12px; flex: 1; min-width: 270px; overflow: hidden; }
+.patient-row { display: flex; align-items: center; margin-bottom: 6px; }
+.patient-row label { flex: 0 0 auto; min-width: 78px; font-size: 13px; color: #333; font-weight: bold; margin-right: 8px; white-space: nowrap; }
+.patient-row .field-input { flex: 1; min-width: 0; width: auto; }
+.diag-row { display: flex; align-items: center; margin-bottom: 5px; }
+.remove-diag-btn { padding: 4px 10px; margin-left: 8px; border: none; background: #eee; color: #555; cursor: pointer; border-radius: 4px; }
+.exam-grid { display: block; }
+.exam-item { display: flex; align-items: center; margin-bottom: 6px; }
+.exam-item label { flex: 0 0 auto; min-width: 96px; font-size: 12px; color: #555; margin-right: 8px; white-space: nowrap; }
+.exam-item .field-input { flex: 1; min-width: 0; width: auto; }
+.exam-item.full-width { flex-direction: column; align-items: stretch; }
+.exam-item.full-width label { margin-bottom: 3px; }
+.exam-item.full-width .full-note-input, .exam-item.full-width .field-input { width: 100%; flex: none; }
+.card-plan .full-note-input { width: 100%; display: block; box-sizing: border-box; min-width: 0; }
+
+/* ===== Плашка «сейчас» ===== */
+.now-alert { padding: 10px 12px; border-radius: 6px; margin: 10px 0; font-size: 14px; background: #fff3e0; border: 1px solid #ff9800; color: #8a4b00; font-weight: bold; }
+.now-alert.empty { background: #f5f5f5; border: 1px solid #ddd; color: #777; font-weight: normal; }
+
+/* ===== Таблицы ===== */
+.table-wrapper { overflow-x: auto; -webkit-overflow-scrolling: touch; background: #fff; border: 1px solid #ccc; border-radius: 6px; margin: 10px 0; }
+table { border-collapse: collapse; min-width: 840px; width: 100%; }
+th, td { border: 1px solid #ccc; padding: 3px 4px; font-size: 11px; }
+thead th { background: #eef2f7; font-weight: bold; white-space: nowrap; }
+.time-col { min-width: 30px; text-align: center; }
+.row-type-cell { min-width: 110px; font-weight: normal; }
+.drug-name-cell { min-width: 130px; }
+.dose-cell { min-width: 70px; }
+[contenteditable] { outline: none; }
+[contenteditable]:focus { background: #fffde7; }
+.vitals-input { width: 100%; border: none; text-align: center; background: transparent; font-size: 11px; font-family: inherit; padding: 2px; }
+.vitals-input:focus { background: #fffde7; outline: none; }
+.mark-cell { height: 24px; cursor: pointer; text-align: center; min-width: 30px; font-weight: bold; }
+.now-hour { background: #fff3cd !important; }
+.missed { color: #c62828; }
+.route-select { width: 100%; font-size: 11px; padding: 2px; }
+tr[data-route="п/к"] .drug-name-cell { background: #e8f5e9; }
+tr[data-route="в/м"] .drug-name-cell { background: #e3f2fd; }
+tr[data-route="в/в"] .drug-name-cell { background: #ffebee; }
+tr[data-route="п/о"] .drug-name-cell { background: #fff3e0; }
+tr[data-route="инфузия"] .drug-name-cell { background: #f3e5f5; }
+
+.controls { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.small-gap { margin: 4px 0 10px 0; }
+.action-buttons-wrapper { display: flex; gap: 10px; justify-content: flex-end; margin: 16px 0 30px 0; }
+
+/* ===== Окно выбора листа для переноса ===== */
+#copy-modal { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center; z-index: 50; }
+#copy-modal[hidden] { display: none; }
+.copy-modal-box { background: #fff; border-radius: 8px; padding: 14px; width: 92%; max-width: 460px; max-height: 80vh; overflow-y: auto; }
+.copy-modal-box h4 { margin-top: 0; }
+.copy-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 4px; border-bottom: 1px solid #eee; font-size: 13px; }
+.copy-item .copy-info { min-width: 0; }
+.copy-item button { padding: 5px 10px; font-size: 12px; background: #4CAF50; color: #fff; border: none; border-radius: 4px; cursor: pointer; white-space: nowrap; }
+
+/* ===== Узкие экраны ===== */
+@media (max-width: 760px) {
+    .top-row { flex-direction: column; }
+    .card { min-width: 0; width: 100%; }
+    .diag-row .field-input { flex: 1; min-width: 0; }
+    .list-layout { flex-direction: column; }
+    .search-box { width: 100%; box-sizing: border-box; }
+}
+
+/* ===== Печать ===== */
+@media print {
+    body { background: #fff; }
+    .container { max-width: none; padding: 0; }
+    .topbar, .controls, .action-buttons-wrapper, .list-controls, .backup-note, .now-alert, #copy-modal { display: none !important; }
+    .table-wrapper { border: none; overflow: visible; }
+    table { min-width: 0; }
+    th, td { font-size: 9px; padding: 2px; }
+    .card { border: 1px solid #999; page-break-inside: avoid; }
+    .now-hour { background: #fff3cd !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    @page { size: A4 landscape; margin: 8mm; }
+}
+</style>
+</head>
+<body>
+
+<!-- ЭКРАН 1: СПИСОК ЛИСТОВ -->
+<div id="list-screen" class="container">
+    <h3>Листы стационарного лечения</h3>
+    <div class="list-controls">
+        <button id="new-sheet-btn" class="add-btn">+ Новый лист</button>
+        <button id="export-btn" class="action-btn">⬇ Экспорт данных</button>
+        <label class="action-btn import-label">⬆ Импорт данных<input type="file" id="import-file" accept=".json,application/json" hidden></label>
+    </div>
+    <div class="list-layout">
+        <div class="list-table-wrap">
+            <table id="sheets-table">
+                <thead><tr>
+                    <th>№</th>
+                    <th>Фамилия</th>
+                    <th>Вид</th>
+                    <th>Кличка</th>
+                    <th>Диагноз</th>
+                    <th>Дата</th>
+                    <th></th>
+                </tr></thead>
+                <tbody id="sheets-tbody"></tbody>
+            </table>
+            <div id="empty-note" class="empty-note" hidden>Листов пока нет. Создайте первый кнопкой выше.</div>
+        </div>
+        <div class="search-box">
+            <h5>Поиск</h5>
+            <table>
+                <tr><td>№</td><td><input id="f-num" type="text" placeholder="номер"></td></tr>
+                <tr><td>Фамилия</td><td><input id="f-surname" type="text"></td></tr>
+                <tr><td>Вид</td><td><input id="f-species" type="text"></td></tr>
+                <tr><td>Кличка</td><td><input id="f-name" type="text"></td></tr>
+                <tr><td>Диагноз</td><td><input id="f-diag" type="text"></td></tr>
+                <tr><td>Дата</td><td><input id="f-date" type="text" placeholder="дд.мм.гггг"></td></tr>
+                <tr><td colspan="2"><button id="f-reset" class="clear-btn" style="width: 100%;">Сбросить</button></td></tr>
+            </table>
+        </div>
+    </div>
+    <div class="backup-note">Листы хранятся в облаке и синхронизируются между всеми устройствами. При отсутствии интернета работа продолжается офлайн, изменения отправятся автоматически. «Экспорт данных» — дополнительная резервная копия в файле vet_data.json.</div>
+</div>
+
+<!-- ЭКРАН 2: ЛИСТ -->
+<div id="sheet-screen" class="container" hidden>
+    <div class="topbar">
+        <button id="back-btn" class="action-btn">← К списку</button>
+        <span id="save-status" class="save-status"></span>
+    </div>
+
+    <div class="header-block">
+        <h3 id="page-title-display">Лист стационарного лечения</h3>
+        <div class="date-wrapper">
+            <label for="treatment-date" style="font-size: 12px; color: #555; margin-right: 8px;">Дата:</label>
+            <input type="date" id="treatment-date" class="field-input" style="width: auto; padding: 6px 8px;">
+        </div>
+    </div>
+
+    <div class="top-row">
+        <div class="card card-patient">
+            <h4>Пациент</h4>
+            <div class="patient-row"><label for="patient-name">Кличка:</label><input type="text" id="patient-name" class="field-input" placeholder="..."></div>
+            <div class="patient-row"><label for="owner-surname">Владелец:</label><input type="text" id="owner-surname" class="field-input" placeholder="..."></div>
+            <div class="patient-row"><label for="species">Вид:</label><input type="text" id="species" class="field-input" placeholder="..."></div>
+            <div class="patient-row"><label for="breed">Порода:</label><input type="text" id="breed" class="field-input" placeholder="..."></div>
+            <div class="patient-row"><label for="gender">Пол:</label><input type="text" id="gender" class="field-input" placeholder="..."></div>
+            <div class="patient-row"><label for="age">Возраст:</label><input type="text" id="age" class="field-input" placeholder="..."></div>
+            <div class="diagnoses-block">
+                <h5 style="margin: 12px 0 6px 0; font-size: 13px; color: #333;">Диагноз(ы)</h5>
+                <div id="diagnoses-container"></div>
+                <button type="button" id="add-diagnosis-btn" class="add-btn" style="margin-top: 6px; font-size: 12px;">+ Добавить диагноз</button>
+                <button type="button" id="copy-data-btn" class="action-btn" style="margin-top: 6px; font-size: 12px;">⤵ Перенести из другого листа</button>
+            </div>
+        </div>
+
+        <div class="card card-exam">
+            <h4>Осмотр</h4>
+            <div class="exam-grid">
+                <div class="exam-item"><label>Вес (кг)</label><input type="text" id="exam-weight" class="field-input" placeholder="..."></div>
+                <div class="exam-item"><label>ВСО</label><input type="text" id="exam-vso" class="field-input" placeholder="..."></div>
+                <div class="exam-item"><label>Глаза</label><input type="text" id="exam-eyes" class="field-input" placeholder="..."></div>
+                <div class="exam-item"><label>Уши</label><input type="text" id="exam-ears" class="field-input" placeholder="..."></div>
+                <div class="exam-item"><label>Нос</label><input type="text" id="exam-nose" class="field-input" placeholder="..."></div>
+                <div class="exam-item"><label>Зубы</label><input type="text" id="exam-teeth" class="field-input" placeholder="..."></div>
+                <div class="exam-item full-width"><label>Брюшная полость</label><input type="text" id="exam-abdomen" class="field-input" placeholder="..."></div>
+                <div class="exam-item full-width"><label>Прочее / дополнительные данные</label><textarea id="exam-other" class="full-note-input" rows="5" placeholder="Описание, нюансы, особые наблюдения..."></textarea></div>
+            </div>
+        </div>
+
+        <div class="card card-plan">
+            <h4>Диагностика / План</h4>
+            <textarea id="plan-input" class="full-note-input" placeholder="..."></textarea>
+        </div>
+    </div>
+
+    <div id="now-alert" class="now-alert empty">Сейчас ничего не назначено</div>
+
+    <div class="table-wrapper">
+        <table id="vitals-table">
+            <colgroup><col style="width: 25%;"><col span="24"></colgroup>
+            <thead><tr><th class="row-type-cell">Показатель</th></tr></thead>
+            <tbody id="vitals-body"></tbody>
+        </table>
+    </div>
+
+    <div class="controls small-gap">
+        <button id="add-vitals-btn" class="add-btn">+ Добавить показатель</button>
+        <button id="remove-vitals-btn" class="remove-btn">− Удалить последнюю строку</button>
+    </div>
+
+    <div class="table-wrapper">
+        <table id="schedule-table">
+            <colgroup><col style="width: 15%;"><col style="width: 4%;"><col style="width: 6%;"><col span="24"></colgroup>
+            <thead><tr>
+                <th class="drug-name-cell">Препарат / Назначение</th>
+                <th class="dose-cell">Доза</th>
+                <th class="route-cell">Путь введения</th>
+            </tr></thead>
+            <tbody id="schedule-body"></tbody>
+        </table>
+    </div>
+
+    <div class="controls">
+        <button id="add-row-btn" class="add-btn">+ Добавить строку назначения</button>
+        <button id="remove-row-btn" class="remove-btn">− Удалить последнюю строку</button>
+        <button id="clear-marks-btn" class="clear-btn">🧹 Очистить все пометки</button>
+    </div>
+
+    <div class="action-buttons-wrapper">
+        <button id="btn-print" class="action-btn print-btn">🖨️ Печать</button>
+        <button id="btn-save-pdf" class="action-btn pdf-btn">📄 Сохранить в PDF</button>
+    </div>
+</div>
+
+<!-- ОКНО ВЫБОРА ЛИСТА ДЛЯ ПЕРЕНОСА -->
+<div id="copy-modal" hidden>
+    <div class="copy-modal-box">
+        <h4>Перенести данные из листа</h4>
+        <div id="copy-list"></div>
+        <div style="margin-top: 10px; text-align: right;">
+            <button id="copy-cancel" class="clear-btn">Отмена</button>
+        </div>
+    </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+(function(){
+'use strict';
+
+// ==================== FIREBASE ====================
+firebase.initializeApp({
+    apiKey: "AIzaSyDgZ2lD37uEgg0kxjVmGaw78pHnLZHe-BU",
+    authDomain: "luna-28edc.firebaseapp.com",
+    projectId: "luna-28edc",
+    storageBucket: "luna-28edc.firebasestorage.app",
+    messagingSenderId: "60839338084",
+    appId: "1:60839338084:web:edfc222dc27a89f57f7f71"
+});
+const db = firebase.firestore();
+// Офлайн-режим: записи при отсутствии сети копятся и отправляются сами
+db.enablePersistence({ synchronizeTabs: true }).catch(function(){ /* офлайн-кеш недоступен — не критично */ });
+
+const SHEETS_COLLECTION = 'sheets';
+const CLOUD_OK = !!(db && db.collection);
+
+// ==================== ХРАНИЛИЩЕ И МИГРАЦИИ ====================
+const STORE_KEY = 'vet_sheets_local_v1'; // тот же ключ, что и раньше — старые листы подхватятся
+const SCHEMA = 2;
+
+function padArray(arr, n){
+    arr = Array.isArray(arr) ? arr.slice(0, n) : [];
+    while (arr.length < n) arr.push('');
+    return arr;
+}
+
+// Переводит запись любого прошлого формата в актуальный. Старые листы не ломаются.
+function migrateSheet(rec){
+    rec = Object.assign({}, rec);
+    if (!rec.id) rec.id = makeId();
+    if (!rec.created) rec.created = rec.updated || Date.now();
+    if (!rec.updated) rec.updated = Date.now();
+    rec.schema = SCHEMA;
+    if (rec.data && typeof rec.data === 'object') {
+        const d = rec.data;
+        if (!d.fields || typeof d.fields !== 'object') d.fields = {};
+        if (!Array.isArray(d.diagnoses)) d.diagnoses = [''];
+        if (!Array.isArray(d.vitals)) d.vitals = [];
+        d.vitals = d.vitals.map(v => ({
+            name: (v && v.name) ? v.name : 'Показатель',
+            values: padArray(v && v.values, 24)
+        }));
+        if (!Array.isArray(d.schedule)) d.schedule = [];
+        d.schedule = d.schedule.map(s => ({
+            drug: (s && s.drug) || '',
+            dose: (s && s.dose) || '',
+            route: (s && s.route) || 'пусто',
+            marks: padArray(s && s.marks, 24)
+        }));
+    }
+    return rec;
+}
+
+function loadStore(){
+    let arr;
+    try { arr = JSON.parse(localStorage.getItem(STORE_KEY)); } catch(e){ arr = null; }
+    if (!Array.isArray(arr)) arr = [];
+    arr = arr.map(migrateSheet);
+    // Распределитель номеров: без номера — в порядке создания, иначе максимум + 1
+    let maxNum = arr.reduce((m, s) => Math.max(m, s.num || 0), 0);
+    let changed = false;
+    arr.slice().sort((a, b) => (a.created || 0) - (b.created || 0)).forEach(rec => {
+        if (!rec.num) { rec.num = ++maxNum; changed = true; }
+    });
+    if (changed) saveStore(arr);
+    return arr;
+}
+function saveStore(list){ localStorage.setItem(STORE_KEY, JSON.stringify(list)); }
+
+// Слияние входящих записей (из облака или импорта) с локальными: побеждает более свежая
+function mergeStore(incoming){
+    if (!Array.isArray(incoming) || !incoming.length) return false;
+    const map = new Map(loadStore().map(r => [r.id, r]));
+    let changed = false;
+    incoming.forEach(raw => {
+        const rec = migrateSheet(raw);
+        const cur = map.get(rec.id);
+        if (!cur || (rec.updated || 0) > (cur.updated || 0)) { map.set(rec.id, rec); changed = true; }
+    });
+    if (changed) saveStore(Array.from(map.values()));
+    return changed;
+}
+
+function makeId(){
+    const arr = crypto.getRandomValues(new Uint8Array(8));
+    return Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function defaultData(){
+    return {
+        fields: {},
+        diagnoses: [''],
+        vitals: [
+            { name: 'Температура (°C)', values: Array(24).fill('') },
+            { name: 'Пульс (уд/мин)', values: Array(24).fill('') },
+            { name: 'Дыхание (дых/мин)', values: Array(24).fill('') },
+            { name: 'АД (мм рт. ст.)', values: Array(24).fill('') }
+        ],
+        schedule: Array.from({ length: 5 }, () => ({ drug: '', dose: '', route: 'пусто', marks: Array(24).fill('') }))
+    };
+}
+
+// ==================== СОСТОЯНИЕ ====================
+let CURRENT_ID = null;
+let SUPPRESS = false;
+let saveTimer = null;
+let LAST_SAVED_AT = 0;
+
+function showStatus(text, cls){
+    const el = document.getElementById('save-status');
+    if (!el) return;
+    el.textContent = text;
+    el.className = 'save-status ' + (cls || '');
+}
+
+// ==================== ОБЛАКО ====================
+function cloudSave(rec){
+    if (!CLOUD_OK) return;
+    db.collection(SHEETS_COLLECTION).doc(rec.id).set(rec)
+        .catch(() => { showStatus('Нет сети — сохранится при подключении', 'warn'); });
+}
+
+function cloudDelete(id){
+    if (!CLOUD_OK) return;
+    db.collection(SHEETS_COLLECTION).doc(id).delete().catch(function(){});
+}
+
+// Разовая синхронизация при старте: подтянуть всё из облака
+function syncFromCloud(){
+    if (!CLOUD_OK) return;
+    db.collection(SHEETS_COLLECTION).get().then(qs => {
+        const recs = qs.docs.map(d => d.data());
+        if (mergeStore(recs)) {
+            if (!document.getElementById('list-screen').hidden) renderList();
+            refreshOpenSheetIfRemote();
+        }
+    }).catch(err => { console.warn('Облако недоступно:', err); });
+}
+
+// Живая подписка: изменения с других устройств приходят сами
+function watchCloud(){
+    if (!CLOUD_OK) return;
+    db.collection(SHEETS_COLLECTION).onSnapshot(qs => {
+        const recs = qs.docs.map(d => d.data());
+        if (!mergeStore(recs)) return;
+        if (!document.getElementById('list-screen').hidden) renderList();
+        refreshOpenSheetIfRemote();
+    }, err => { console.warn('Подписка прервана:', err); });
+}
+
+// Применить чужое обновление к открытому листу (если у нас нет несохранённых правок)
+function refreshOpenSheetIfRemote(){
+    if (!CURRENT_ID || saveTimer) return;
+    const rec = loadStore().find(s => s.id === CURRENT_ID);
+    if (!rec || rec.updated === LAST_SAVED_AT) return;
+    LAST_SAVED_AT = rec.updated || 0;
+    SUPPRESS = true;
+    try { applyState(rec.data); } finally { SUPPRESS = false; }
+    showStatus('Обновлено с другого устройства', 'warn');
+}
+
+// ==================== СБОР И ПРИМЕНЕНИЕ СОСТОЯНИЯ ====================
+function collectState(){
+    const state = { fields: {}, diagnoses: [], vitals: [], schedule: [] };
+    ['patient-name', 'owner-surname', 'species', 'breed', 'gender', 'age', 'treatment-date',
+     'exam-weight', 'exam-vso', 'exam-eyes', 'exam-ears', 'exam-nose', 'exam-teeth',
+     'exam-abdomen', 'exam-other', 'plan-input'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) state.fields[id] = el.value;
+    });
+    document.querySelectorAll('.diag-input').forEach(el => {
+        if (el.value.trim()) state.diagnoses.push(el.value);
+    });
+    document.querySelectorAll('#vitals-body tr').forEach(tr => {
+        const cells = tr.querySelectorAll('td');
+        const values = [];
+        for (let i = 1; i < cells.length; i++) {
+            const input = cells[i].querySelector('input');
+            values.push(input ? input.value : '');
+        }
+        state.vitals.push({ name: cells[0] ? cells[0].textContent.trim() : '', values: values });
+    });
+    document.querySelectorAll('#schedule-body tr').forEach(tr => {
+        const marks = [];
+        tr.querySelectorAll('.mark-cell').forEach(td => marks.push(td.textContent.trim()));
+        const sel = tr.querySelector('.route-select');
+        state.schedule.push({
+            drug: tr.querySelector('.drug-name-cell') ? tr.querySelector('.drug-name-cell').textContent : '',
+            dose: tr.querySelector('.dose-cell') ? tr.querySelector('.dose-cell').textContent : '',
+            route: sel ? sel.value : 'пусто',
+            marks: marks
+        });
+    });
+    return state;
+}
+
+function applyState(data){
+    if (!data) return;
+    SUPPRESS = true;
+    try {
+        if (data.fields) {
+            for (const id in data.fields) {
+                const el = document.getElementById(id);
+                if (el) el.value = data.fields[id];
+            }
+        }
+        if (Array.isArray(data.diagnoses)) {
+            const container = document.getElementById('diagnoses-container');
+            if (container) {
+                container.innerHTML = '';
+                const list = data.diagnoses.length ? data.diagnoses : [''];
+                list.forEach(val => {
+                    const row = document.createElement('div');
+                    row.className = 'diag-row';
+                    row.innerHTML = '<input type="text" class="field-input diag-input" placeholder="...">' +
+                        '<button type="button" class="remove-diag-btn" title="Удалить диагноз">−</button>';
+                    row.querySelector('.diag-input').value = val;
+                    container.appendChild(row);
+                });
+            }
+        }
+        if (Array.isArray(data.vitals) && data.vitals.length) renderVitals(data.vitals);
+        if (Array.isArray(data.schedule)) {
+            const tbody = document.getElementById('schedule-body');
+            if (tbody) {
+                tbody.innerHTML = '';
+                data.schedule.forEach(item => {
+                    const marks = padArray(item.marks, 24);
+                    let hoursHtml = '';
+                    marks.forEach(m => { hoursHtml += '<td class="mark-cell">' + m + '</td>'; });
+                    const tr = document.createElement('tr');
+                    tr.setAttribute('data-route', item.route || 'пусто');
+                    tr.innerHTML =
+                        '<td class="drug-name-cell" contenteditable="true"></td>' +
+                        '<td class="dose-cell" contenteditable="true"></td>' +
+                        '<td class="route-cell"><select class="route-select">' + routeOptions + '</select></td>' +
+                        hoursHtml;
+                    tr.querySelector('.drug-name-cell').textContent = item.drug || '';
+                    tr.querySelector('.dose-cell').textContent = item.dose || '';
+                    const sel = tr.querySelector('.route-select');
+                    if (sel) sel.value = item.route || 'пусто';
+                    tbody.appendChild(tr);
+                });
+            }
+        }
+        updateHeaderAndTitle();
+        updateVitalsRemoveButtonState();
+        updateRemoveButtonState();
+        checkNow();
+    } finally {
+        SUPPRESS = false;
+    }
+}
+
+// ==================== СОХРАНЕНИЕ ====================
+function saveNow(){
+    if (!CURRENT_ID) return;
+    const list = loadStore();
+    const rec = list.find(s => s.id === CURRENT_ID);
+    if (!rec) return;
+    rec.data = collectState();
+    rec.updated = Date.now();
+    rec.schema = SCHEMA;
+    saveStore(list);
+    LAST_SAVED_AT = rec.updated;
+    cloudSave(rec);
+    showStatus('Сохранено ✓', 'ok');
+}
+
+function scheduleSave(){
+    if (SUPPRESS || !CURRENT_ID) return;
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(function(){
+        saveTimer = null;
+        saveNow();
+    }, 600);
+}
+
+// ==================== ЛОГИКА ЛИСТА ====================
+function addDiagnosisRow(){
+    const container = document.getElementById('diagnoses-container');
+    if (!container) return;
+    const row = document.createElement('div');
+    row.className = 'diag-row';
+    row.innerHTML = '<input type="text" class="field-input diag-input" placeholder="Ещё один диагноз">' +
+        '<button type="button" class="remove-diag-btn" title="Удалить диагноз">−</button>';
+    container.appendChild(row);
+    scheduleSave();
+}
+
+function renderHeaderHours(){
+    const vitalsHead = document.querySelector('#vitals-table thead tr');
+    const scheduleHead = document.querySelector('#schedule-table thead tr');
+    if (!vitalsHead || !scheduleHead) return;
+    if (vitalsHead.querySelector('.time-col') || scheduleHead.querySelector('.time-col')) return;
+    let hoursHtml = '';
+    for (let h = 0; h < 24; h++) {
+        const label = String((h + 9) % 24).padStart(2, '0') + ':00';
+        hoursHtml += '<th class="time-col">' + label + '</th>';
+    }
+    vitalsHead.insertAdjacentHTML('beforeend', hoursHtml);
+    scheduleHead.insertAdjacentHTML('beforeend', hoursHtml);
+}
+
+function createVitalsCell(value){
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'vitals-input';
+    input.placeholder = '-';
+    if (value) input.value = value;
+    return input;
+}
+
+function renderVitals(rowsData){
+    const tbody = document.getElementById('vitals-body');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+    rowsData.forEach(row => {
+        const tr = document.createElement('tr');
+        const labelCell = document.createElement('td');
+        labelCell.className = 'row-type-cell';
+        labelCell.contentEditable = 'true';
+        labelCell.textContent = row.name || 'Новый параметр';
+        let hoursHtml = '';
+        for (let h = 0; h < 24; h++) {
+            hoursHtml += '<td>' + createVitalsCell((row.values && row.values[h]) || '').outerHTML + '</td>';
+        }
+        tr.innerHTML = labelCell.outerHTML + hoursHtml;
+        tbody.appendChild(tr);
+    });
+}
+
+function addVitalsRow(){
+    const tbody = document.getElementById('vitals-body');
+    const tr = document.createElement('tr');
+    const labelCell = document.createElement('td');
+    labelCell.className = 'row-type-cell';
+    labelCell.contentEditable = 'true';
+    labelCell.textContent = 'Новый параметр';
+    let hoursHtml = '';
+    for (let h = 0; h < 24; h++) hoursHtml += '<td>' + createVitalsCell('').outerHTML + '</td>';
+    tr.innerHTML = labelCell.outerHTML + hoursHtml;
+    tbody.appendChild(tr);
+    updateVitalsRemoveButtonState();
+    scheduleSave();
+}
+
+function removeVitalsRow(){
+    const tbody = document.getElementById('vitals-body');
+    if (tbody.children.length > 0) tbody.removeChild(tbody.children[tbody.children.length - 1]);
+    else alert('Нет строк для удаления.');
+    updateVitalsRemoveButtonState();
+    checkNow();
+    scheduleSave();
+}
+
+function updateVitalsRemoveButtonState(){
+    const tbody = document.getElementById('vitals-body');
+    const btn = document.getElementById('remove-vitals-btn');
+    if (btn) btn.disabled = !tbody || tbody.children.length === 0;
+}
+
+const routeOptions = '<option value="пусто" selected>(пусто)</option>' +
+    '<option value="п/к">п/к</option><option value="в/м">в/м</option>' +
+    '<option value="п/о">п/о</option><option value="в/в">в/в</option>' +
+    '<option value="инфузия">инфузия</option>';
+
+function createRows(count){
+    const tbody = document.getElementById('schedule-body');
+    if (!tbody) return;
+    for (let i = 0; i < count; i++) {
+        let hoursHtml = '';
+        for (let h = 0; h < 24; h++) hoursHtml += '<td class="mark-cell"></td>';
+        const tr = document.createElement('tr');
+        tr.setAttribute('data-route', 'пусто');
+        tr.innerHTML = '<td class="drug-name-cell" contenteditable="true"></td>' +
+            '<td class="dose-cell" contenteditable="true"></td>' +
+            '<td class="route-cell"><select class="route-select">' + routeOptions + '</select></td>' +
+            hoursHtml;
+        tbody.appendChild(tr);
+    }
+}
+
+function removeLastRow(){
+    const tbody = document.getElementById('schedule-body');
+    if (tbody.children.length > 0) tbody.removeChild(tbody.children[tbody.children.length - 1]);
+    else alert('Нет строк для удаления.');
+    updateRemoveButtonState();
+    checkNow();
+    scheduleSave();
+}
+
+function updateRemoveButtonState(){
+    const tbody = document.getElementById('schedule-body');
+    const btn = document.getElementById('remove-row-btn');
+    if (btn) btn.disabled = !tbody || tbody.children.length === 0;
+}
+
+function getCurrentHourIndex(){
+    return (new Date().getHours() - 9 + 24) % 24;
+}
+
+function checkNow(){
+    const colIndex = getCurrentHourIndex();
+    document.querySelectorAll('#schedule-body tr').forEach(row => {
+        row.querySelectorAll('.mark-cell').forEach((cell, idx) => {
+            cell.classList.toggle('now-hour', idx === colIndex);
+        });
+    });
+    document.querySelectorAll('#vitals-body tr').forEach(row => {
+        const tdCells = row.querySelectorAll('td');
+        for (let idx = 1; idx < tdCells.length; idx++) {
+            tdCells[idx].classList.toggle('now-hour', (idx - 1) === colIndex);
+        }
+    });
+    document.querySelectorAll('#schedule-body .mark-cell').forEach(cell => recalculateMissedStatus(cell));
+    updateNowAlert();
+}
+
+function toggleMark(cell){
+    const current = cell.textContent.trim();
+    cell.textContent = current === '*' ? '+' : current === '+' ? '-' : current === '-' ? '' : '*';
+    recalculateMissedStatus(cell);
+    updateNowAlert();
+    scheduleSave();
+}
+
+function updateNowAlert(){
+    const alertBox = document.getElementById('now-alert');
+    if (!alertBox) return;
+    const idx = getCurrentHourIndex();
+    const tasks = [];
+    document.querySelectorAll('#schedule-body tr').forEach(row => {
+        const cell = row.querySelectorAll('.mark-cell')[idx];
+        if (cell && cell.textContent.trim() === '*') {
+            const drug = (row.querySelector('.drug-name-cell') || {}).textContent || '';
+            const dose = (row.querySelector('.dose-cell') || {}).textContent || '';
+            const sel = row.querySelector('.route-cell select');
+            const route = (sel && sel.value !== 'пусто') ? sel.options[sel.selectedIndex].text : '';
+            tasks.push((drug + ' ' + dose + ' ' + route).trim());
+        }
+    });
+    if (tasks.length === 0) {
+        alertBox.textContent = 'Сейчас ничего не назначено';
+        alertBox.classList.add('empty');
+    } else {
+        alertBox.textContent = 'Сейчас нужно сделать: ' + tasks.join(', ');
+        alertBox.classList.remove('empty');
+    }
+}
+
+function recalculateMissedStatus(cell){
+    const row = cell.closest('tr');
+    if (!row) return;
+    const cells = Array.from(row.querySelectorAll('.mark-cell'));
+    const hourIndex = cells.indexOf(cell);
+    if (hourIndex < 0 || hourIndex > 23) return;
+    cell.classList.toggle('missed', cell.textContent.trim() === '*' && hourIndex < getCurrentHourIndex());
+}
+
+function clearAllMarks(){
+    if (!confirm('Очистить все пометки? Препараты останутся.')) return;
+    document.querySelectorAll('.mark-cell').forEach(cell => {
+        cell.textContent = '';
+        cell.classList.remove('missed');
+    });
+    checkNow();
+    scheduleSave();
+}
+
+// ==================== ПЕРЕНОС ИЗ ДРУГОГО ЛИСТА ====================
+function openCopyPicker(){
+    const modal = document.getElementById('copy-modal');
+    const listEl = document.getElementById('copy-list');
+    const others = loadStore().filter(s => s.id !== CURRENT_ID).sort((a, b) => (b.num || 0) - (a.num || 0));
+    listEl.innerHTML = '';
+    if (!others.length) {
+        listEl.innerHTML = '<p style="color:#777; font-size:13px;">Других листов пока нет — переносить не из чего.</p>';
+    }
+    others.forEach(rec => {
+        const fld = (rec.data && rec.data.fields) || {};
+        const info = '№' + (rec.num || '—') + ' — ' + (fld['patient-name'] || 'без клички') +
+            (fld['owner-surname'] ? ' (' + fld['owner-surname'] + ')' : '') +
+            (fld['treatment-date'] ? ', ' + fmtDate(fld['treatment-date']) : '');
+        const div = document.createElement('div');
+        div.className = 'copy-item';
+        const span = document.createElement('span');
+        span.className = 'copy-info';
+        span.textContent = info;
+        const btn = document.createElement('button');
+        btn.textContent = 'Перенести';
+        btn.addEventListener('click', () => { copyFromSheet(rec); modal.hidden = true; });
+        div.appendChild(span);
+        div.appendChild(btn);
+        listEl.appendChild(div);
+    });
+    modal.hidden = false;
+}
+
+function copyFromSheet(rec){
+    const d = rec.data;
+    if (!d) return;
+    const fld = d.fields || {};
+    ['patient-name', 'owner-surname', 'species', 'breed', 'gender', 'age'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = fld[id] || '';
+    });
+    const container = document.getElementById('diagnoses-container');
+    if (container) {
+        container.innerHTML = '';
+        const list = (Array.isArray(d.diagnoses) && d.diagnoses.length) ? d.diagnoses : [''];
+        list.forEach(val => {
+            const row = document.createElement('div');
+            row.className = 'diag-row';
+            row.innerHTML = '<input type="text" class="field-input diag-input" placeholder="...">' +
+                '<button type="button" class="remove-diag-btn" title="Удалить диагноз">−</button>';
+            row.querySelector('.diag-input').value = val;
+            container.appendChild(row);
+        });
+    }
+    const rows = (d.schedule || []).filter(it => ((it.drug || '') + (it.dose || '')).trim());
+    const tbody = document.getElementById('schedule-body');
+    if (tbody) {
+        tbody.innerHTML = '';
+        if (rows.length) {
+            rows.forEach(item => {
+                let hoursHtml = '';
+                for (let h = 0; h < 24; h++) hoursHtml += '<td class="mark-cell"></td>';
+                const tr = document.createElement('tr');
+                tr.setAttribute('data-route', item.route || 'пусто');
+                tr.innerHTML = '<td class="drug-name-cell" contenteditable="true"></td>' +
+                    '<td class="dose-cell" contenteditable="true"></td>' +
+                    '<td class="route-cell"><select class="route-select">' + routeOptions + '</select></td>' +
+                    hoursHtml;
+                tr.querySelector('.drug-name-cell').textContent = item.drug || '';
+                tr.querySelector('.dose-cell').textContent = item.dose || '';
+                const sel = tr.querySelector('.route-select');
+                if (sel) sel.value = item.route || 'пусто';
+                tbody.appendChild(tr);
+            });
+        } else {
+            createRows(5);
+        }
+    }
+    updateHeaderAndTitle();
+    updateRemoveButtonState();
+    checkNow();
+    scheduleSave();
+    showStatus('Данные перенесены — не забудьте про сохранение ✓', 'ok');
+}
+
+const baseTextBody = 'Лист стационарного лечения';
+
+function updateHeaderAndTitle(){
+    const nameInput = document.getElementById('patient-name');
+    const ownerInput = document.getElementById('owner-surname');
+    const dateInput = document.getElementById('treatment-date');
+    const titleDisplay = document.getElementById('page-title-display');
+    if (!titleDisplay) return;
+    const name = nameInput ? nameInput.value.trim() : '';
+    const owner = ownerInput ? ownerInput.value.trim() : '';
+    let dateStr = '';
+    if (dateInput && dateInput.value) {
+        const p = dateInput.value.split('-');
+        if (p.length === 3) dateStr = p[2] + '.' + p[1] + '.' + p[0];
+    }
+    const parts = [];
+    if (name) parts.push(name);
+    if (owner) parts.push(owner);
+    if (dateStr) parts.push(dateStr);
+    titleDisplay.textContent = parts.length ? baseTextBody + ': ' + parts.join(', ') : baseTextBody;
+    document.title = parts.length ? parts.join(', ') + ' — ' + baseTextBody : baseTextBody;
+}
+
+async function savePdf(){
+    const btn = document.getElementById('btn-save-pdf');
+    const originalText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '💾 Сохранение...';
+    try {
+        if (!window.html2canvas || !window.jspdf) {
+            alert('Библиотеки PDF недоступны (нужен интернет). Используйте «Печать» → «Сохранить как PDF» в меню браузера.');
+            window.print();
+            return;
+        }
+        const container = document.getElementById('sheet-screen');
+        const canvas = await window.html2canvas(container, { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false });
+        const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+        const pw = doc.internal.pageSize.getWidth();
+        const ph = doc.internal.pageSize.getHeight();
+        let w = pw - 10, h = canvas.height * w / canvas.width;
+        if (h > ph - 10) { h = ph - 10; w = canvas.width * h / canvas.height; }
+        doc.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG', (pw - w) / 2, 5, w, h, '', '', 'FAST');
+        doc.save((document.title || 'Лист').replace(/[\\/:*?"<>|]/g, '_') + '.pdf');
+    } catch (err) {
+        console.error('Ошибка при создании PDF:', err);
+        alert('Не удалось создать PDF. Используйте «Печать» → «Сохранить как PDF».');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = originalText;
+    }
+}
+
+// ==================== СПИСОК И НАВИГАЦИЯ ====================
+function fmtDate(iso){
+    if (!iso) return '';
+    const p = iso.split('-');
+    return p.length === 3 ? p[2] + '.' + p[1] + '.' + p[0] : iso;
+}
+
+function diagText(rec){
+    const d = (rec.data && rec.data.diagnoses) || [];
+    return d.filter(x => x && x.trim()).join('; ');
+}
+
+function getFilters(){
+    return {
+        num: (document.getElementById('f-num').value || '').trim().toLowerCase(),
+        surname: (document.getElementById('f-surname').value || '').trim().toLowerCase(),
+        species: (document.getElementById('f-species').value || '').trim().toLowerCase(),
+        name: (document.getElementById('f-name').value || '').trim().toLowerCase(),
+        diag: (document.getElementById('f-diag').value || '').trim().toLowerCase(),
+        date: (document.getElementById('f-date').value || '').trim().toLowerCase()
+    };
+}
+
+function renderList(){
+    const tbody = document.getElementById('sheets-tbody');
+    const emptyEl = document.getElementById('empty-note');
+    if (!tbody) return;
+    const f = getFilters();
+    const list = loadStore().slice().sort((a, b) => (a.num || 0) - (b.num || 0));
+    tbody.innerHTML = '';
+    let shown = 0;
+    list.forEach(rec => {
+        const fld = (rec.data && rec.data.fields) || {};
+        const row = {
+            num: String(rec.num || ''),
+            surname: fld['owner-surname'] || '',
+            species: fld['species'] || '',
+            name: fld['patient-name'] || '',
+            diag: diagText(rec),
+            date: fmtDate(fld['treatment-date'])
+        };
+        if (f.num && !row.num.includes(f.num)) return;
+        if (f.surname && !row.surname.toLowerCase().includes(f.surname)) return;
+        if (f.species && !row.species.toLowerCase().includes(f.species)) return;
+        if (f.name && !row.name.toLowerCase().includes(f.name)) return;
+        if (f.diag && !row.diag.toLowerCase().includes(f.diag)) return;
+        if (f.date && !row.date.toLowerCase().includes(f.date)) return;
+        shown++;
+        const tr = document.createElement('tr');
+        tr.innerHTML = '<td class="num-cell"></td><td class="c-surname"></td><td class="c-species"></td>' +
+            '<td class="c-name"></td><td class="c-diag"></td><td class="c-date"></td><td class="c-actions"></td>';
+        tr.querySelector('.num-cell').textContent = row.num;
+        tr.querySelector('.c-surname').textContent = row.surname;
+        tr.querySelector('.c-species').textContent = row.species;
+        tr.querySelector('.c-name').textContent = row.name;
+        tr.querySelector('.c-diag').textContent = row.diag;
+        tr.querySelector('.c-date').textContent = row.date;
+        const delBtn = document.createElement('button');
+        delBtn.className = 'del-row-btn';
+        delBtn.textContent = '✕';
+        delBtn.title = 'Удалить лист';
+        delBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            if (!confirm('Удалить лист №' + row.num + ' «' + (row.name || 'без клички') + '»? Удаление затронет все устройства.')) return;
+            saveStore(loadStore().filter(s => s.id !== rec.id));
+            cloudDelete(rec.id);
+            renderList();
+        });
+        tr.querySelector('.c-actions').appendChild(delBtn);
+        tr.addEventListener('click', () => { location.hash = 'sheet=' + rec.id; });
+        tbody.appendChild(tr);
+    });
+    if (emptyEl) emptyEl.hidden = shown > 0;
+}
+
+function showListScreen(){
+    CURRENT_ID = null;
+    document.getElementById('list-screen').hidden = false;
+    document.getElementById('sheet-screen').hidden = true;
+    document.title = 'Ветеринарные листы';
+    renderList();
+}
+
+function openSheet(id){
+    CURRENT_ID = id;
+    const list = loadStore();
+    const rec = list.find(s => s.id === id);
+    if (!rec) { showListScreen(); return; }
+    if (!rec.data) { rec.data = defaultData(); rec.updated = Date.now(); saveStore(list); cloudSave(rec); }
+    document.getElementById('list-screen').hidden = true;
+    document.getElementById('sheet-screen').hidden = false;
+    renderHeaderHours();
+    LAST_SAVED_AT = rec.updated || 0;
+    applyState(rec.data);
+    showStatus('Сохранено ✓', 'ok');
+}
+
+function route(){
+    const m = location.hash.match(/sheet=([a-f0-9]+)/);
+    if (m && loadStore().some(s => s.id === m[1])) openSheet(m[1]);
+    else showListScreen();
+}
+
+// ==================== ИНИЦИАЛИЗАЦИЯ ====================
+document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('new-sheet-btn').addEventListener('click', () => {
+        const id = makeId();
+        const list = loadStore();
+        const nextNum = list.reduce((m, s) => Math.max(m, s.num || 0), 0) + 1;
+        const rec = { id: id, num: nextNum, schema: SCHEMA, created: Date.now(), updated: Date.now(), data: null };
+        list.push(rec);
+        saveStore(list);
+        cloudSave(rec);
+        location.hash = 'sheet=' + id;
+        setTimeout(() => {
+            const dateInput = document.getElementById('treatment-date');
+            if (dateInput && !dateInput.value) dateInput.value = new Date().toISOString().slice(0, 10);
+            updateHeaderAndTitle();
+        }, 50);
+    });
+    document.getElementById('back-btn').addEventListener('click', () => { location.hash = ''; });
+    document.getElementById('export-btn').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(loadStore(), null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'vet_data.json';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+    });
+    document.getElementById('import-file').addEventListener('change', function(){
+        const file = this.files[0];
+        this.value = '';
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(){
+            try {
+                const arr = JSON.parse(reader.result);
+                if (!Array.isArray(arr)) throw new Error('это не файл экспорта');
+                if (!confirm('Заменить текущие данные импортируемыми (' + arr.length + ' листов)?')) return;
+                const migrated = arr.map(migrateSheet);
+                mergeStore(migrated); // слияние с более свежими локальными
+                renderList();
+                // Заливаем всё в облако
+                if (CLOUD_OK) {
+                    loadStore().forEach(r => cloudSave(r));
+                }
+                alert('Импорт завершён. Данные синхронизируются с облаком.');
+            } catch (e) { alert('Ошибка импорта: ' + e.message); }
+        };
+        reader.readAsText(file);
+    });
+
+    document.getElementById('add-diagnosis-btn').addEventListener('click', addDiagnosisRow);
+    document.getElementById('add-vitals-btn').addEventListener('click', addVitalsRow);
+    document.getElementById('remove-vitals-btn').addEventListener('click', removeVitalsRow);
+    document.getElementById('add-row-btn').addEventListener('click', () => createRows(1));
+    document.getElementById('remove-row-btn').addEventListener('click', removeLastRow);
+    document.getElementById('clear-marks-btn').addEventListener('click', clearAllMarks);
+    document.getElementById('btn-print').addEventListener('click', () => window.print());
+    document.getElementById('btn-save-pdf').addEventListener('click', savePdf);
+
+    document.getElementById('copy-data-btn').addEventListener('click', openCopyPicker);
+    document.getElementById('copy-cancel').addEventListener('click', function(){
+        document.getElementById('copy-modal').hidden = true;
+    });
+    document.getElementById('copy-modal').addEventListener('click', function(e){
+        if (e.target === this) this.hidden = true;
+    });
+
+    document.getElementById('diagnoses-container').addEventListener('click', function(e){
+        if (e.target.classList.contains('remove-diag-btn')) {
+            e.target.closest('.diag-row').remove();
+            if (this.children.length === 0) addDiagnosisRow();
+            scheduleSave();
+        }
+    });
+    document.getElementById('schedule-body').addEventListener('click', function(e){
+        const cell = e.target.closest('.mark-cell');
+        if (cell) toggleMark(cell);
+    });
+    document.addEventListener('change', function(e){
+        if (e.target.classList && e.target.classList.contains('route-select')) {
+            const row = e.target.closest('tr');
+            if (row) row.setAttribute('data-route', e.target.value);
+            scheduleSave();
+        }
+    });
+    document.addEventListener('input', scheduleSave);
+    ['patient-name', 'owner-surname', 'treatment-date'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('input', updateHeaderAndTitle);
+    });
+
+    // Поиск по журналу
+    ['f-num','f-surname','f-species','f-name','f-diag','f-date'].forEach(fid => {
+        const el = document.getElementById(fid);
+        if (el) el.addEventListener('input', renderList);
+    });
+    document.getElementById('f-reset').addEventListener('click', function(){
+        ['f-num','f-surname','f-species','f-name','f-diag','f-date'].forEach(fid => {
+            const el = document.getElementById(fid);
+            if (el) el.value = '';
+        });
+        renderList();
+    });
+
+    window.addEventListener('beforeunload', () => { if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; saveNow(); } });
+    window.addEventListener('hashchange', route);
+    route();
+
+    // Облако: первичная загрузка и живая подписка
+    syncFromCloud();
+    watchCloud();
+    setInterval(checkNow, 10000);
+});
+})();
+</script>
+</body>
+</html>
