@@ -886,10 +886,35 @@ function renderActivePanel(){
     });
 }
 
-// ==================== УВЕДОМЛЕНИЯ (проверка раз в 15 минут) ====================
-// Напоминания приходят, пока приложение открыто (вкладка или иконка на главном экране).
-// Одно беззвучное уведомление с тегом: новое заменяет предыдущее, ничего не копится.
-function scheduleReminders(){
+// ==================== УВЕДОМЛЕНИЯ (проверка раз в 5 минут) ====================
+// Уведомления показывает service worker: они остаются в шторке и приходят,
+// даже когда браузер свернут (пока браузер жив). Одно уведомление с общим тегом:
+// новое заменяет предыдущее, ничего не копится.
+let SW_REG = null;
+
+function initServiceWorker(){
+    if (!('serviceWorker' in navigator)) return;
+    try {
+        navigator.serviceWorker.register('./sw.js').then(function(reg){
+            SW_REG = reg;
+        }).catch(function(){ /* sw.js недоступен — работаем через fallback */ });
+    } catch (e) { /* регистрация не удалась — не критично */ }
+}
+
+async function showReminderNotification(title, body){
+    const opts = { body: body, tag: 'vet-reminders' };
+    // Основной путь: через service worker — уведомление живёт в шторке
+    if (SW_REG && SW_REG.showNotification) {
+        try { await SW_REG.showNotification(title, opts); return; } catch (e) { /* упадём в fallback */ }
+    }
+    // Fallback: уведомление из страницы (работает только пока она на экране)
+    try {
+        const n = new Notification(title, opts);
+        n.onclick = function(){ window.focus(); n.close(); };
+    } catch (e) { /* уведомление не показалось — не критично */ }
+}
+
+async function scheduleReminders(){
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     const due = [], missed = [];
     loadStore().filter(isSheetActive).forEach(rec => {
@@ -902,15 +927,17 @@ function scheduleReminders(){
     const lines = [];
     if (missed.length) lines.push('⚠ Пропущено:\n' + missed.join('\n'));
     if (due.length) lines.push('⏰ Сейчас нужно сделать:\n' + due.join('\n'));
-    if (!lines.length) return;
-    try {
-        const n = new Notification('Ветеринарные листы', {
-            body: lines.join('\n\n'),
-            tag: 'vet-reminders',
-            silent: true
-        });
-        n.onclick = function(){ window.focus(); n.close(); };
-    } catch (e) { /* уведомление не показалось — не критично */ }
+    if (!lines.length) {
+        // Ничего не назначено — убираем прежнее напоминание, чтобы не висело зря
+        if (SW_REG) {
+            try {
+                const nots = await SW_REG.getNotifications({ tag: 'vet-reminders' });
+                nots.forEach(function(n){ n.close(); });
+            } catch (e) { /* не критично */ }
+        }
+        return;
+    }
+    await showReminderNotification('Ветеринарные листы', lines.join('\n\n'));
 }
 
 function refreshNotifyBtn(){
@@ -1306,7 +1333,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!('Notification' in window)) return;
         if (Notification.permission === 'granted') {
             scheduleReminders();
-            alert('Уведомления уже включены. Напоминания приходят раз в 15 минут, пока приложение открыто.');
+            alert('Уведомления уже включены. Напоминания приходят раз в 5 минут, пока браузер работает (свернутый — тоже).\nЕсли браузер полностью закрыт системой, уведомления не приходят — для этого нужен облачный пуш.');
             return;
         }
         Notification.requestPermission().then(function(p){
@@ -1383,14 +1410,21 @@ document.addEventListener('DOMContentLoaded', () => {
     window.addEventListener('hashchange', route);
     route();
 
+    // Service worker: уведомления через него живут в шторке и не пропадают
+    initServiceWorker();
+
     // Облако: первичная загрузка и живая подписка
     syncFromCloud();
     watchCloud();
 
     // Если уведомления уже разрешены — сразу проверяем назначения
     if ('Notification' in window && Notification.permission === 'granted') scheduleReminders();
-    // Проверка назначений раз в 15 минут
-    setInterval(scheduleReminders, 15 * 60 * 1000);
+    // Проверка назначений раз в 5 минут
+    setInterval(scheduleReminders, 5 * 60 * 1000);
+    // Вернулись на вкладку — сразу показываем актуальное напоминание
+    document.addEventListener('visibilitychange', function(){
+        if (!document.hidden) scheduleReminders();
+    });
 
     // Минутный цикл: панель стационара, журнал и подсветки не устаревают
     setInterval(function(){
