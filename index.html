@@ -25,19 +25,20 @@ h4 { margin: 0 0 10px 0; font-size: 15px; }
 .clear-btn { padding: 8px 14px; background: #9e9e9e; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; }
 .action-btn { padding: 8px 14px; background: #1976D2; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; }
 .action-btn:active { opacity: .8; }
+.action-btn:disabled { background: #9bb7d4; cursor: default; }
 .import-label { display: inline-block; }
 
 /* ===== Титульная страница: журнал листов ===== */
 .list-controls { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
-.list-layout { display: flex; gap: 14px; align-items: flex-start; }
-.list-table-wrap { flex: 1; min-width: 0; background: #fff; border: 1px solid #ccc; border-radius: 6px; overflow-x: auto; padding: 0 0 4px 0; }
+.list-layout { display: flex; flex-direction: column; gap: 14px; }
+.list-table-wrap { flex: 1; min-width: 0; background: #fff; border: 1px solid #ccc; border-radius: 6px; overflow: auto; max-height: min(1000px, 85vh); padding: 0 0 4px 0; }
 #sheets-table { min-width: 640px; border-collapse: collapse; width: 100%; }
 #sheets-table th, #sheets-table td { padding: 7px 8px; font-size: 13px; text-align: left; border-bottom: 1px solid #eee; }
-#sheets-table th { background: #eef2f7; white-space: nowrap; }
+#sheets-table th { background: #eef2f7; white-space: nowrap; position: sticky; top: 0; z-index: 2; }
 #sheets-table tbody tr:hover { background: #f5f9ff; cursor: pointer; }
-.num-cell { font-weight: bold; }
+.num-cell { font-weight: bold; white-space: nowrap; }
 .del-row-btn { padding: 3px 8px; background: #f44336; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; }
-.search-box { width: 230px; flex-shrink: 0; background: #fff; border: 1px solid #ccc; border-radius: 6px; padding: 10px; }
+.search-box { width: 100%; flex-shrink: 0; background: #fff; border: 1px solid #ccc; border-radius: 6px; padding: 10px; }
 .search-box h5 { margin: 0 0 8px 0; font-size: 13px; }
 .search-box table { width: 100%; border-collapse: collapse; min-width: 0; }
 .search-box td { border: none; padding: 3px 0; font-size: 12px; color: #444; }
@@ -54,10 +55,13 @@ h4 { margin: 0 0 10px 0; font-size: 15px; }
 .active-card .ac-num { font-weight: bold; color: #2e7d32; }
 .active-none { color: #555; font-size: 13px; }
 
-/* Подсветка листов, которым нужно назначение прямо сейчас */
+/* Подсветка листов: нужно сейчас / пропущено */
 tr.needs-now, .active-card.needs-now { background: #fff3cd !important; box-shadow: inset 3px 0 0 #f57c00; }
 tr.needs-now:hover { background: #ffe9a8 !important; }
+tr.has-missed, .active-card.has-missed { background: #ffebee !important; box-shadow: inset 3px 0 0 #c62828; }
+tr.has-missed:hover { background: #ffcdd2 !important; }
 .needs-now-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 8px; background: #f57c00; color: #fff; font-size: 11px; font-weight: bold; white-space: nowrap; }
+.missed-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 8px; background: #c62828; color: #fff; font-size: 11px; font-weight: bold; white-space: nowrap; }
 
 /* ===== Шапка листа ===== */
 .header-block { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
@@ -82,9 +86,10 @@ tr.needs-now:hover { background: #ffe9a8 !important; }
 .exam-item.full-width .full-note-input, .exam-item.full-width .field-input { width: 100%; flex: none; }
 .card-plan .full-note-input { width: 100%; display: block; box-sizing: border-box; min-width: 0; }
 
-/* ===== Плашка «сейчас» ===== */
+/* ===== Плашки «сейчас» и «пропущено» ===== */
 .now-alert { padding: 10px 12px; border-radius: 6px; margin: 10px 0; font-size: 14px; background: #fff3e0; border: 1px solid #ff9800; color: #8a4b00; font-weight: bold; }
 .now-alert.empty { background: #f5f5f5; border: 1px solid #ddd; color: #777; font-weight: normal; }
+.missed-alert { padding: 10px 12px; border-radius: 6px; margin: 10px 0; font-size: 14px; background: #ffebee; border: 1px solid #ef5350; color: #b71c1c; font-weight: bold; }
 
 /* ===== Таблицы ===== */
 .table-wrapper { overflow-x: auto; -webkit-overflow-scrolling: touch; background: #fff; border: 1px solid #ccc; border-radius: 6px; margin: 10px 0; }
@@ -118,6 +123,8 @@ tr[data-route="инфузия"] .drug-name-cell { background: #f3e5f5; }
 #copy-modal[hidden] { display: none; }
 .copy-modal-box { background: #fff; border-radius: 8px; padding: 14px; width: 92%; max-width: 460px; max-height: 80vh; overflow-y: auto; }
 .copy-modal-box h4 { margin-top: 0; }
+.copy-search-row { display: flex; gap: 6px; margin-bottom: 8px; }
+.copy-search-row input { flex: 1; padding: 5px 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 12px; box-sizing: border-box; min-width: 0; }
 .copy-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 4px; border-bottom: 1px solid #eee; font-size: 13px; }
 .copy-item .copy-info { min-width: 0; }
 .copy-item button { padding: 5px 10px; font-size: 12px; background: #4CAF50; color: #fff; border: none; border-radius: 4px; cursor: pointer; white-space: nowrap; }
@@ -127,15 +134,13 @@ tr[data-route="инфузия"] .drug-name-cell { background: #f3e5f5; }
     .top-row { flex-direction: column; }
     .card { min-width: 0; width: 100%; }
     .diag-row .field-input { flex: 1; min-width: 0; }
-    .list-layout { flex-direction: column; }
-    .search-box { width: 100%; box-sizing: border-box; }
 }
 
 /* ===== Печать ===== */
 @media print {
     body { background: #fff; }
     .container { max-width: none; padding: 0; }
-    .topbar, .controls, .action-buttons-wrapper, .list-controls, .now-alert, #copy-modal, .active-panel { display: none !important; }
+    .topbar, .controls, .action-buttons-wrapper, .list-controls, .now-alert, .missed-alert, #copy-modal, .active-panel, .search-box { display: none !important; }
     .table-wrapper { border: none; overflow: visible; }
     table { min-width: 0; }
     th, td { font-size: 9px; padding: 2px; }
@@ -156,15 +161,28 @@ tr[data-route="инфузия"] .drug-name-cell { background: #f3e5f5; }
     </div>
     <div class="list-controls">
         <button id="new-sheet-btn" class="add-btn">+ Новый лист</button>
+        <button id="notify-btn" class="action-btn">🔔 Включить уведомления</button>
         <button id="export-btn" class="action-btn">⬇ Экспорт данных</button>
         <label class="action-btn import-label">⬆ Импорт данных<input type="file" id="import-file" accept=".json,application/json" hidden></label>
     </div>
     <div class="list-layout">
+        <div class="search-box">
+            <h5>Поиск</h5>
+            <table>
+                <tr><td>№</td><td><input id="f-num" type="text" placeholder="номер"></td></tr>
+                <tr><td>Владелец</td><td><input id="f-surname" type="text"></td></tr>
+                <tr><td>Вид</td><td><input id="f-species" type="text"></td></tr>
+                <tr><td>Кличка</td><td><input id="f-name" type="text"></td></tr>
+                <tr><td>Диагноз</td><td><input id="f-diag" type="text"></td></tr>
+                <tr><td>Дата</td><td><input id="f-date" type="text" placeholder="дд.мм.гггг"></td></tr>
+                <tr><td colspan="2"><button id="f-reset" class="clear-btn" style="width: 100%;">Сбросить</button></td></tr>
+            </table>
+        </div>
         <div class="list-table-wrap">
             <table id="sheets-table">
                 <thead><tr>
                     <th>№</th>
-                    <th>Фамилия</th>
+                    <th>Владелец</th>
                     <th>Вид</th>
                     <th>Кличка</th>
                     <th>Диагноз</th>
@@ -174,18 +192,6 @@ tr[data-route="инфузия"] .drug-name-cell { background: #f3e5f5; }
                 <tbody id="sheets-tbody"></tbody>
             </table>
             <div id="empty-note" class="empty-note" hidden>Листов пока нет. Создайте первый кнопкой выше.</div>
-        </div>
-        <div class="search-box">
-            <h5>Поиск</h5>
-            <table>
-                <tr><td>№</td><td><input id="f-num" type="text" placeholder="номер"></td></tr>
-                <tr><td>Фамилия</td><td><input id="f-surname" type="text"></td></tr>
-                <tr><td>Вид</td><td><input id="f-species" type="text"></td></tr>
-                <tr><td>Кличка</td><td><input id="f-name" type="text"></td></tr>
-                <tr><td>Диагноз</td><td><input id="f-diag" type="text"></td></tr>
-                <tr><td>Дата</td><td><input id="f-date" type="text" placeholder="дд.мм.гггг"></td></tr>
-                <tr><td colspan="2"><button id="f-reset" class="clear-btn" style="width: 100%;">Сбросить</button></td></tr>
-            </table>
         </div>
     </div>
 </div>
@@ -243,6 +249,7 @@ tr[data-route="инфузия"] .drug-name-cell { background: #f3e5f5; }
     </div>
 
     <div id="now-alert" class="now-alert empty">Сейчас ничего не назначено</div>
+    <div id="missed-alert" class="missed-alert" hidden></div>
 
     <div class="table-wrapper">
         <table id="vitals-table">
@@ -286,6 +293,10 @@ tr[data-route="инфузия"] .drug-name-cell { background: #f3e5f5; }
 <div id="copy-modal" hidden>
     <div class="copy-modal-box">
         <h4>Перенести данные из листа</h4>
+        <div class="copy-search-row">
+            <input type="text" id="copy-f-owner" placeholder="Владелец">
+            <input type="text" id="copy-f-name" placeholder="Кличка">
+        </div>
         <div id="copy-list"></div>
         <div style="margin-top: 10px; text-align: right;">
             <button id="copy-cancel" class="clear-btn">Отмена</button>
@@ -718,6 +729,7 @@ function checkNow(){
     });
     document.querySelectorAll('#schedule-body .mark-cell').forEach(cell => recalculateMissedStatus(cell));
     updateNowAlert();
+    updateMissedAlert();
 }
 
 function toggleMark(cell){
@@ -725,6 +737,7 @@ function toggleMark(cell){
     cell.textContent = current === '*' ? '+' : current === '+' ? '-' : current === '-' ? '' : '*';
     recalculateMissedStatus(cell);
     updateNowAlert();
+    updateMissedAlert();
     scheduleSave();
 }
 
@@ -752,6 +765,20 @@ function updateNowAlert(){
     }
 }
 
+// Плашка пропущенных назначений на открытом листе
+function updateMissedAlert(){
+    const box = document.getElementById('missed-alert');
+    if (!box) return;
+    const rec = CURRENT_ID ? loadStore().find(s => s.id === CURRENT_ID) : null;
+    const info = rec ? getDueInfo(rec) : { due: [], missed: [] };
+    if (info.missed.length) {
+        box.textContent = '⚠ Пропущено: ' + info.missed.join(', ');
+        box.hidden = false;
+    } else {
+        box.hidden = true;
+    }
+}
+
 function recalculateMissedStatus(cell){
     const row = cell.closest('tr');
     if (!row) return;
@@ -771,7 +798,7 @@ function clearAllMarks(){
     scheduleSave();
 }
 
-// ==================== АКТУАЛЬНОСТЬ И НАЗНАЧЕНИЯ «СЕЙЧАС» ====================
+// ==================== АКТУАЛЬНОСТЬ, «СЕЙЧАС» И «ПРОПУЩЕНО» ====================
 // Лист актуален до 9:00 следующего дня после даты листа
 function isSheetActive(rec){
     const d = (rec.data && rec.data.fields && rec.data.fields['treatment-date']) || '';
@@ -781,15 +808,41 @@ function isSheetActive(rec){
     return Date.now() < deadline.getTime();
 }
 
-// Есть ли у листа непоставленное назначение на текущий час
-function isDueNow(rec){
+// Текущий час листа: сколько полных часов прошло с 9:00 даты листа
+// null — если день листа ещё не начался (будущая дата) или уже закончился (24+ часа)
+function getHourIndexFor(rec){
     const d = (rec.data && rec.data.fields && rec.data.fields['treatment-date']) || '';
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return null;
     const start = new Date(d + 'T09:00:00');
-    const diffHours = Math.floor((Date.now() - start.getTime()) / 3600000);
-    if (diffHours < 0 || diffHours > 23) return false;
-    const schedule = (rec.data && rec.data.schedule) || [];
-    return schedule.some(it => it.marks && it.marks[diffHours] === '*');
+    if (isNaN(start.getTime())) return null;
+    const diff = Math.floor((Date.now() - start.getTime()) / 3600000);
+    if (diff < 0 || diff >= 24) return null;
+    return diff;
+}
+
+// Список назначений: «нужно сейчас» (текущий час) и «пропущено» (непоставленные * в прошлых часах)
+function getDueInfo(rec){
+    const out = { due: [], missed: [] };
+    const cur = getHourIndexFor(rec);
+    if (cur === null) return out;
+    ((rec.data && rec.data.schedule) || []).forEach(it => {
+        if (!it || !Array.isArray(it.marks)) return;
+        const drug = (it.drug || '').trim();
+        const dose = (it.dose || '').trim();
+        const route = (it.route && it.route !== 'пусто') ? it.route : '';
+        const task = (drug + ' ' + dose + ' ' + route).trim();
+        it.marks.forEach((m, i) => {
+            if (i > 23 || m !== '*') return;
+            if (i === cur) out.due.push(task);
+            else if (i < cur) out.missed.push(task + ' (' + hourLabel(i) + ')');
+        });
+    });
+    return out;
+}
+
+function hourLabel(i){
+    const h = (9 + i) % 24;
+    return String(h).padStart(2, '0') + ':00';
 }
 
 function renderActivePanel(){
@@ -813,22 +866,99 @@ function renderActivePanel(){
             (fld['owner-surname'] ? ' (' + fld['owner-surname'] + ')' : '') +
             ' — ' + fmtDate(fld['treatment-date']);
         card.appendChild(document.createTextNode(' ' + label));
-        if (isDueNow(rec)) card.classList.add('needs-now');
+        const info = getDueInfo(rec);
+        if (info.due.length) {
+            card.classList.add('needs-now');
+            const b1 = document.createElement('span');
+            b1.className = 'needs-now-badge';
+            b1.textContent = '🔔 нужно сейчас';
+            card.appendChild(b1);
+        }
+        if (info.missed.length) {
+            card.classList.add('has-missed');
+            const b2 = document.createElement('span');
+            b2.className = 'missed-badge';
+            b2.textContent = '⚠ пропущено';
+            card.appendChild(b2);
+        }
         card.addEventListener('click', () => { location.hash = 'sheet=' + rec.id; });
         listEl.appendChild(card);
     });
 }
 
+// ==================== УВЕДОМЛЕНИЯ (проверка раз в 15 минут) ====================
+// Напоминания приходят, пока приложение открыто (вкладка или иконка на главном экране).
+// Одно беззвучное уведомление с тегом: новое заменяет предыдущее, ничего не копится.
+function scheduleReminders(){
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const due = [], missed = [];
+    loadStore().filter(isSheetActive).forEach(rec => {
+        const info = getDueInfo(rec);
+        const fld = (rec.data && rec.data.fields) || {};
+        const label = '№' + (rec.num || '—') + ' ' + (fld['patient-name'] || 'без клички');
+        if (info.missed.length) missed.push(label + ': ' + info.missed.join(', '));
+        if (info.due.length) due.push(label + ': ' + info.due.join(', '));
+    });
+    const lines = [];
+    if (missed.length) lines.push('⚠ Пропущено:\n' + missed.join('\n'));
+    if (due.length) lines.push('⏰ Сейчас нужно сделать:\n' + due.join('\n'));
+    if (!lines.length) return;
+    try {
+        const n = new Notification('Ветеринарные листы', {
+            body: lines.join('\n\n'),
+            tag: 'vet-reminders',
+            silent: true
+        });
+        n.onclick = function(){ window.focus(); n.close(); };
+    } catch (e) { /* уведомление не показалось — не критично */ }
+}
+
+function refreshNotifyBtn(){
+    const nb = document.getElementById('notify-btn');
+    if (!nb) return;
+    if (!('Notification' in window)) {
+        nb.textContent = '🔔 Не поддерживается';
+        nb.disabled = true;
+        return;
+    }
+    if (Notification.permission === 'granted') nb.textContent = '🔔 Уведомления вкл.';
+    else if (Notification.permission === 'denied') nb.textContent = '🔔 Заблокированы';
+    else nb.textContent = '🔔 Включить уведомления';
+}
+
 // ==================== ПЕРЕНОС ИЗ ДРУГОГО ЛИСТА ====================
+let COPY_OTHERS = [];
+
 function openCopyPicker(){
     const modal = document.getElementById('copy-modal');
+    COPY_OTHERS = loadStore().filter(s => s.id !== CURRENT_ID).sort((a, b) => (b.num || 0) - (a.num || 0));
+    document.getElementById('copy-f-owner').value = '';
+    document.getElementById('copy-f-name').value = '';
+    renderCopyList();
+    modal.hidden = false;
+}
+
+function renderCopyList(){
     const listEl = document.getElementById('copy-list');
-    const others = loadStore().filter(s => s.id !== CURRENT_ID).sort((a, b) => (b.num || 0) - (a.num || 0));
+    if (!listEl) return;
+    const fOwner = (document.getElementById('copy-f-owner').value || '').trim().toLowerCase();
+    const fName = (document.getElementById('copy-f-name').value || '').trim().toLowerCase();
+    const shown = COPY_OTHERS.filter(rec => {
+        const fld = (rec.data && rec.data.fields) || {};
+        if (fOwner && !((fld['owner-surname'] || '').toLowerCase().includes(fOwner))) return false;
+        if (fName && !((fld['patient-name'] || '').toLowerCase().includes(fName))) return false;
+        return true;
+    });
     listEl.innerHTML = '';
-    if (!others.length) {
+    if (!COPY_OTHERS.length) {
         listEl.innerHTML = '<p style="color:#777; font-size:13px;">Других листов пока нет — переносить не из чего.</p>';
+        return;
     }
-    others.forEach(rec => {
+    if (!shown.length) {
+        listEl.innerHTML = '<p style="color:#777; font-size:13px;">По этому фильтру ничего не найдено.</p>';
+        return;
+    }
+    shown.forEach(rec => {
         const fld = (rec.data && rec.data.fields) || {};
         const info = '№' + (rec.num || '—') + ' — ' + (fld['patient-name'] || 'без клички') +
             (fld['owner-surname'] ? ' (' + fld['owner-surname'] + ')' : '') +
@@ -840,12 +970,11 @@ function openCopyPicker(){
         span.textContent = info;
         const btn = document.createElement('button');
         btn.textContent = 'Перенести';
-        btn.addEventListener('click', () => { copyFromSheet(rec); modal.hidden = true; });
+        btn.addEventListener('click', () => { copyFromSheet(rec); document.getElementById('copy-modal').hidden = true; });
         div.appendChild(span);
         div.appendChild(btn);
         listEl.appendChild(div);
     });
-    modal.hidden = false;
 }
 
 function copyFromSheet(rec){
@@ -1055,12 +1184,22 @@ function renderList(){
         tr.querySelector('.c-name').textContent = row.name;
         tr.querySelector('.c-diag').textContent = row.diag;
         tr.querySelector('.c-date').textContent = row.date;
-        if (isDueNow(rec)) {
+        const info = getDueInfo(rec);
+        if (info.due.length) {
             tr.classList.add('needs-now');
-            const badge = document.createElement('span');
-            badge.className = 'needs-now-badge';
-            badge.textContent = '🔔';
-            tr.querySelector('.num-cell').appendChild(badge);
+            const b1 = document.createElement('span');
+            b1.className = 'needs-now-badge';
+            b1.textContent = '🔔';
+            b1.title = 'Нужно сейчас';
+            tr.querySelector('.num-cell').appendChild(b1);
+        }
+        if (info.missed.length) {
+            tr.classList.add('has-missed');
+            const b2 = document.createElement('span');
+            b2.className = 'missed-badge';
+            b2.textContent = '⚠';
+            b2.title = 'Пропущено';
+            tr.querySelector('.num-cell').appendChild(b2);
         }
         const delBtn = document.createElement('button');
         delBtn.className = 'del-row-btn';
@@ -1160,6 +1299,26 @@ document.addEventListener('DOMContentLoaded', () => {
         reader.readAsText(file);
     });
 
+    // Кнопка уведомлений
+    const notifyBtn = document.getElementById('notify-btn');
+    refreshNotifyBtn();
+    notifyBtn.addEventListener('click', function(){
+        if (!('Notification' in window)) return;
+        if (Notification.permission === 'granted') {
+            scheduleReminders();
+            alert('Уведомления уже включены. Напоминания приходят раз в 15 минут, пока приложение открыто.');
+            return;
+        }
+        Notification.requestPermission().then(function(p){
+            refreshNotifyBtn();
+            if (p === 'granted') {
+                scheduleReminders();
+            } else if (p === 'denied') {
+                alert('Уведомления заблокированы в настройках браузера. Разрешите их для этого сайта (значок замка рядом с адресом).');
+            }
+        });
+    });
+
     document.getElementById('add-diagnosis-btn').addEventListener('click', addDiagnosisRow);
     document.getElementById('add-vitals-btn').addEventListener('click', addVitalsRow);
     document.getElementById('remove-vitals-btn').addEventListener('click', removeVitalsRow);
@@ -1176,6 +1335,11 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     document.getElementById('copy-modal').addEventListener('click', function(e){
         if (e.target === this) this.hidden = true;
+    });
+    // Поиск в окне переноса: по владельцу и кличке
+    ['copy-f-owner', 'copy-f-name'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('input', renderCopyList);
     });
 
     document.getElementById('diagnoses-container').addEventListener('click', function(e){
@@ -1222,6 +1386,11 @@ document.addEventListener('DOMContentLoaded', () => {
     // Облако: первичная загрузка и живая подписка
     syncFromCloud();
     watchCloud();
+
+    // Если уведомления уже разрешены — сразу проверяем назначения
+    if ('Notification' in window && Notification.permission === 'granted') scheduleReminders();
+    // Проверка назначений раз в 15 минут
+    setInterval(scheduleReminders, 15 * 60 * 1000);
 
     // Минутный цикл: панель стационара, журнал и подсветки не устаревают
     setInterval(function(){
