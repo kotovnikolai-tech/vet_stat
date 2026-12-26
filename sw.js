@@ -28,6 +28,6 @@ self.addEventListener('notificationclick', function(event){
     event.waitUntil((async function(){
         const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
         if (all.length) { return all[0].focus(); }
-        return self.clients.openWindow('/');
+        return self.clients.openWindow('./');
     })());
 });
