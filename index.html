@@ -306,6 +306,7 @@ tr[data-route="инфузия"] .drug-name-cell { background: #f3e5f5; }
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
@@ -327,6 +328,11 @@ db.enablePersistence({ synchronizeTabs: true }).catch(function(){ /* офлай�
 
 const SHEETS_COLLECTION = 'sheets';
 const CLOUD_OK = !!(db && db.collection);
+
+// Ключ VAPID: консоль Firebase → Project Settings → Cloud Messaging → Web Push certificates
+const VAPID_KEY = 'BFfLqtwoY4e5FQULonC0hLTww7Npc38GUiQ4yBUC5NEv5KU87xkwN3JILCp7bf9xfCIhDoZUnh-75K7QSzKKwdc';
+
+
 
 // ==================== ХРАНИЛИЩЕ И МИГРАЦИИ ====================
 const STORE_KEY = 'vet_sheets_local_v1'; // тот же ключ, что и раньше — старые листы подхватятся
@@ -897,6 +903,7 @@ function initServiceWorker(){
     try {
         navigator.serviceWorker.register('./sw.js').then(function(reg){
             SW_REG = reg;
+            registerPushSubscription();
         }).catch(function(){ /* sw.js недоступен — работаем через fallback */ });
     } catch (e) { /* регистрация не удалась — не критично */ }
 }
@@ -912,6 +919,27 @@ async function showReminderNotification(title, body){
         const n = new Notification(title, opts);
         n.onclick = function(){ window.focus(); n.close(); };
     } catch (e) { /* уведомление не показалось — не критично */ }
+}
+
+// Регистрация устройства для облачных пушей: токен попадает в Firestore,
+// оттуда его забирает скрипт Apps Script и шлёт напоминания
+async function registerPushSubscription(){
+    if (!('Notification' in window) || !('serviceWorker' in navigator) || !firebase.messaging) return;
+    if (Notification.permission !== 'granted' || !SW_REG) return;
+    try {
+        const token = await firebase.messaging().getToken({
+            vapidKey: VAPID_KEY,
+            serviceWorkerRegistration: SW_REG
+        });
+        if (!token) return;
+        if (localStorage.getItem('vet_push_token') !== token) {
+            localStorage.setItem('vet_push_token', token);
+            if (CLOUD_OK) {
+                db.collection('devices').doc(token).set({ token: token, added: Date.now() })
+                    .catch(function(){ /* не критично */ });
+            }
+        }
+    } catch (e) { console.warn('Регистрация пушей не удалась:', e); }
 }
 
 async function scheduleReminders(){
@@ -1333,6 +1361,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!('Notification' in window)) return;
         if (Notification.permission === 'granted') {
             scheduleReminders();
+            registerPushSubscription();
             alert('Уведомления уже включены. Напоминания приходят раз в 5 минут, пока браузер работает (свернутый — тоже).\nЕсли браузер полностью закрыт системой, уведомления не приходят — для этого нужен облачный пуш.');
             return;
         }
@@ -1340,6 +1369,7 @@ document.addEventListener('DOMContentLoaded', () => {
             refreshNotifyBtn();
             if (p === 'granted') {
                 scheduleReminders();
+                registerPushSubscription();
             } else if (p === 'denied') {
                 alert('Уведомления заблокированы в настройках браузера. Разрешите их для этого сайта (значок замка рядом с адресом).');
             }
