@@ -161,7 +161,8 @@ tr[data-route="инфузия"] .drug-name-cell { background: #f3e5f5; }
     </div>
     <div class="list-controls">
         <button id="new-sheet-btn" class="add-btn">+ Новый лист</button>
-        <button id="notify-btn" class="action-btn">🔔 Включить уведомления</button>
+        <button id="notify-btn" class="action-btn">🔔 Уведомления: ВЫКЛ</button>
+        <button id="push-diag-btn" class="clear-btn">🧪 Диагностика пушей</button>
         <button id="export-btn" class="action-btn">⬇ Экспорт данных</button>
         <label class="action-btn import-label">⬆ Импорт данных<input type="file" id="import-file" accept=".json,application/json" hidden></label>
     </div>
@@ -924,25 +925,89 @@ async function showReminderNotification(title, body){
 // Регистрация устройства для облачных пушей: токен попадает в Firestore,
 // оттуда его забирает скрипт Apps Script и шлёт напоминания
 async function registerPushSubscription(){
-    if (!('Notification' in window) || !('serviceWorker' in navigator) || !firebase.messaging) return;
-    if (Notification.permission !== 'granted' || !SW_REG) return;
+    if (isPushDisabled()) return false;
+    if (!('Notification' in window) || !('serviceWorker' in navigator) || !firebase.messaging) return false;
+    if (Notification.permission !== 'granted' || !SW_REG) return false;
     try {
         const token = await firebase.messaging().getToken({
             vapidKey: VAPID_KEY,
             serviceWorkerRegistration: SW_REG
         });
-        if (!token) return;
+        if (!token) return false;
         if (localStorage.getItem('vet_push_token') !== token) {
             localStorage.setItem('vet_push_token', token);
             if (CLOUD_OK) {
-                db.collection('devices').doc(token).set({ token: token, added: Date.now() })
+                await db.collection('devices').doc(token).set({ token: token, added: Date.now() })
                     .catch(function(){ /* не критично */ });
             }
         }
-    } catch (e) { console.warn('Регистрация пушей не удалась:', e); }
+        return true;
+    } catch (e) { console.warn('Регистрация пушей не удалась:', e); return false; }
+}
+
+// === Переключатель уведомлений: выключение удаляет токен ЭТОГО устройства из облака ===
+// У каждого сотрудника свой токен, поэтому выключение не затрагивает других.
+function isPushDisabled(){
+    return localStorage.getItem('vet_push_enabled') === 'off';
+}
+
+async function disablePush(){
+    localStorage.setItem('vet_push_enabled', 'off');
+    const token = localStorage.getItem('vet_push_token');
+    // Локальные напоминания гасим сразу
+    if (SW_REG) {
+        try {
+            const nots = await SW_REG.getNotifications({ tag: 'vet-reminders' });
+            nots.forEach(function(n){ n.close(); });
+        } catch (e) { /* не критично */ }
+    }
+    // Токен: удаляем из браузера и из коллекции devices (и по id, и поиском по полю token)
+    try {
+        if (SW_REG && firebase.messaging) {
+            try { await firebase.messaging().deleteToken({ serviceWorkerRegistration: SW_REG }); } catch (e) { /* не критично */ }
+        }
+        if (CLOUD_OK && token) {
+            try { await db.collection('devices').doc(token).delete(); } catch (e) { /* не критично */ }
+            try {
+                const q = await db.collection('devices').where('token', '==', token).get();
+                q.forEach(function(d){ d.ref.delete(); });
+            } catch (e) { /* не критично */ }
+        }
+    } catch (e) { console.warn('Не удалось удалить токен:', e); }
+    localStorage.removeItem('vet_push_token');
+}
+
+// === Диагностика пушей: показывает состояние всех звеньев на странице ===
+async function runPushDiagnostics(){
+    const out = [];
+    const add = (k, v) => out.push(k + ': ' + (v === undefined ? 'undefined' : v));
+    add('1. Разрешение', window.Notification ? Notification.permission : 'Notification не поддерживается');
+    add('1b. Выключатель', isPushDisabled() ? 'ВЫКЛ' : 'ВКЛ');
+    try {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        add('2. Service worker', regs.length ? regs.map(r => r.active && r.active.scriptURL).join(' ; ') : 'НЕ ЗАРЕГИСТРИРОВАН');
+    } catch (e) { add('2. Service worker', 'ОШИБКА: ' + e.message); }
+    try {
+        const swReg = await navigator.serviceWorker.ready;
+        add('2b. SW готов', 'да');
+        try {
+            const token = await firebase.messaging().getToken({ vapidKey: VAPID_KEY, serviceWorkerRegistration: swReg });
+            add('3. Токен', token ? token : 'ПУСТО');
+            if (token) {
+                try {
+                    await db.collection('devices').doc(token).set({ token: token, added: Date.now(), diag: true });
+                    add('4. Запись в devices', 'ок');
+                    localStorage.setItem('vet_push_token', token);
+                } catch (e) { add('4. Запись в devices', 'ОШИБКА: ' + e.message); }
+            }
+        } catch (e) { add('3. Токен', 'ОШИБКА: ' + (e.code || '') + ' ' + e.message); }
+    } catch (e) { add('2b. SW готов', 'ОШИБКА: ' + e.message); }
+    add('5. Токен в памяти', localStorage.getItem('vet_push_token') || 'нет');
+    alert(out.join('\n'));
 }
 
 async function scheduleReminders(){
+    if (isPushDisabled()) return;
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     const due = [], missed = [];
     loadStore().filter(isSheetActive).forEach(rec => {
@@ -976,9 +1041,10 @@ function refreshNotifyBtn(){
         nb.disabled = true;
         return;
     }
-    if (Notification.permission === 'granted') nb.textContent = '🔔 Уведомления вкл.';
-    else if (Notification.permission === 'denied') nb.textContent = '🔔 Заблокированы';
-    else nb.textContent = '🔔 Включить уведомления';
+    if (isPushDisabled()) { nb.textContent = '🔕 Уведомления: ВЫКЛ'; return; }
+    if (Notification.permission === 'granted') nb.textContent = '🔔 Уведомления: ВКЛ';
+    else if (Notification.permission === 'denied') nb.textContent = '🔕 Заблокированы';
+    else nb.textContent = '🔔 Уведомления: ВЫКЛ';
 }
 
 // ==================== ПЕРЕНОС ИЗ ДРУГОГО ЛИСТА ====================
@@ -1354,27 +1420,45 @@ document.addEventListener('DOMContentLoaded', () => {
         reader.readAsText(file);
     });
 
-    // Кнопка уведомлений
+    // Кнопка уведомлений: переключатель ВКЛ/ВЫКЛ (индивидуально на каждом устройстве)
     const notifyBtn = document.getElementById('notify-btn');
     refreshNotifyBtn();
-    notifyBtn.addEventListener('click', function(){
+    notifyBtn.addEventListener('click', async function(){
         if (!('Notification' in window)) return;
-        if (Notification.permission === 'granted') {
-            scheduleReminders();
-            registerPushSubscription();
-            alert('Уведомления уже включены. Напоминания приходят раз в 5 минут, пока браузер работает (свернутый — тоже).\nЕсли браузер полностью закрыт системой, уведомления не приходят — для этого нужен облачный пуш.');
-            return;
-        }
-        Notification.requestPermission().then(function(p){
-            refreshNotifyBtn();
-            if (p === 'granted') {
-                scheduleReminders();
-                registerPushSubscription();
-            } else if (p === 'denied') {
-                alert('Уведомления заблокированы в настройках браузера. Разрешите их для этого сайта (значок замка рядом с адресом).');
+        const off = isPushDisabled();
+        notifyBtn.disabled = true;
+        try {
+            if (off) {
+                // Включаем: разрешение -> токен -> запись в devices
+                localStorage.setItem('vet_push_enabled', 'on');
+                refreshNotifyBtn();
+                Notification.requestPermission().then(async function(p){
+                    refreshNotifyBtn();
+                    if (p === 'granted') {
+                        const ok = await registerPushSubscription();
+                        alert(ok
+                            ? 'Уведомления включены. Токен устройства записан в облако — напоминания придут даже при закрытом браузере.'
+                            : 'Уведомления включены локально. Облачный токен пока не получен — обновите страницу (Ctrl+Shift+R) и, если нужно, нажмите кнопку ещё раз.');
+                    } else if (p === 'denied') {
+                        localStorage.setItem('vet_push_enabled', 'off');
+                        refreshNotifyBtn();
+                        alert('Уведомления заблокированы в настройках браузера. Разрешите их для этого сайта (значок замка рядом с адресом).');
+                    }
+                });
+            } else {
+                // Выключаем: гасим напоминания, удаляем токен из браузера и из devices
+                await disablePush();
+                refreshNotifyBtn();
+                alert('Уведомления выключены на этом устройстве: токен удалён из облака, напоминания приходить не будут. У других сотрудников, включивших уведомления, всё остаётся работать.');
             }
-        });
+        } finally {
+            notifyBtn.disabled = false;
+        }
     });
+
+    // Кнопка диагностики пушей
+    const diagBtn = document.getElementById('push-diag-btn');
+    if (diagBtn) diagBtn.addEventListener('click', runPushDiagnostics);
 
     document.getElementById('add-diagnosis-btn').addEventListener('click', addDiagnosisRow);
     document.getElementById('add-vitals-btn').addEventListener('click', addVitalsRow);
