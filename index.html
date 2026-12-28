@@ -154,7 +154,7 @@ tr[data-route="инфузия"] .drug-name-cell { background: #f3e5f5; }
 
 <!-- ЭКРАН 1: СПИСОК ЛИСТОВ -->
 <div id="list-screen" class="container">
-    <h3>Листы стационарного лечения</h3>
+    <h3>Листы стационарного лечения <span id="app-version" style="font-size: 12px; font-weight: normal; color: #999;"></span></h3>
     <div class="active-panel" id="active-panel">
         <h5>🐾 Сейчас в стационаре</h5>
         <div id="active-list" class="active-list"></div>
@@ -334,6 +334,10 @@ const CLOUD_OK = !!(db && db.collection);
 // Ключ VAPID: консоль Firebase → Project Settings → Cloud Messaging → Web Push certificates
 const VAPID_KEY = 'BFfLqtwoY4e5FQULonC0hLTww7Npc38GUiQ4yBUC5NEv5KU87xkwN3JILCp7bf9xfCIhDoZUnh-75K7QSzKKwdc';
 
+// Версия сборки: видна в заголовке журнала и заголовке вкладки.
+// Если на устройстве версии не видно — оно работает со старым кэшем кода.
+const APP_VERSION = '3.1';
+
 
 
 // ==================== ХРАНИЛИЩЕ И МИГРАЦИИ ====================
@@ -444,10 +448,12 @@ function cloudSave(rec){
 
 function cloudDelete(id){
     if (!CLOUD_OK) return;
-    db.collection(SHEETS_COLLECTION).doc(id).delete().catch(function(){});
+    db.collection(SHEETS_COLLECTION).doc(id).delete()
+        .catch(e => console.error('Удаление из облака не прошло:', e.code || '', e.message));
     // Надгробие: другие устройства узнают об удалении, даже если снапшот листов пропустили.
     // Firestore с офлайн-режимом сам отправит его позже, если сеть сейчас недоступна.
-    db.collection(DELETIONS_COLLECTION).doc(id).set({ deletedAt: Date.now() }).catch(function(){});
+    db.collection(DELETIONS_COLLECTION).doc(id).set({ deletedAt: Date.now() })
+        .catch(e => console.error('Надгробие не записалось (проверь правила Firestore):', e.code || '', e.message));
 }
 
 // Вычистить локально всё, что числится в надгробиях
@@ -474,7 +480,7 @@ function fetchDeletions(){
     if (!CLOUD_OK) return;
     db.collection(DELETIONS_COLLECTION).get().then(qs => {
         applyDeletions(qs.docs.map(d => d.id));
-    }).catch(function(){ /* офлайн — попробуем позже */ });
+    }).catch(e => console.error('Не удалось прочитать надгробия (проверь правила Firestore):', e.code || '', e.message));
 }
 
 function refreshAfterCloudChange(){
@@ -1053,6 +1059,7 @@ async function disablePush(){
 async function runPushDiagnostics(){
     const out = [];
     const add = (k, v) => out.push(k + ': ' + (v === undefined ? 'undefined' : v));
+    add('0. Версия кода', APP_VERSION);
     add('1. Разрешение', window.Notification ? Notification.permission : 'Notification не поддерживается');
     add('1b. Выключатель', isPushDisabled() ? 'ВЫКЛ' : 'ВКЛ');
     try {
@@ -1425,7 +1432,7 @@ function showListScreen(){
     CURRENT_ID = null;
     document.getElementById('list-screen').hidden = false;
     document.getElementById('sheet-screen').hidden = true;
-    document.title = 'Ветеринарные листы';
+    document.title = 'Ветеринарные листы v' + APP_VERSION;
     renderList();
 }
 
@@ -1451,6 +1458,10 @@ function route(){
 
 // ==================== ИНИЦИАЛИЗАЦИЯ ====================
 document.addEventListener('DOMContentLoaded', () => {
+    const vEl = document.getElementById('app-version');
+    if (vEl) vEl.textContent = 'v' + APP_VERSION;
+    console.log('Ветеринарные листы, версия', APP_VERSION);
+
     document.getElementById('new-sheet-btn').addEventListener('click', () => {
         const id = makeId();
         const list = loadStore();
