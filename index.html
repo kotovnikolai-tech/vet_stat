@@ -328,6 +328,7 @@ const db = firebase.firestore();
 db.enablePersistence({ synchronizeTabs: true }).catch(function(){ /* офлайн-кеш недоступен — не критично */ });
 
 const SHEETS_COLLECTION = 'sheets';
+const DELETIONS_COLLECTION = 'sheet_deletions';   // надгробия: удаление листа видно всем устройствам
 const CLOUD_OK = !!(db && db.collection);
 
 // Ключ VAPID: консоль Firebase → Project Settings → Cloud Messaging → Web Push certificates
@@ -444,6 +445,42 @@ function cloudSave(rec){
 function cloudDelete(id){
     if (!CLOUD_OK) return;
     db.collection(SHEETS_COLLECTION).doc(id).delete().catch(function(){});
+    // Надгробие: другие устройства узнают об удалении, даже если снапшот листов пропустили.
+    // Firestore с офлайн-режимом сам отправит его позже, если сеть сейчас недоступна.
+    db.collection(DELETIONS_COLLECTION).doc(id).set({ deletedAt: Date.now() }).catch(function(){});
+}
+
+// Вычистить локально всё, что числится в надгробиях
+function applyDeletions(ids){
+    if (!Array.isArray(ids) || !ids.length) return false;
+    const gone = new Set(ids);
+    const before = loadStore();
+    const after = before.filter(r => !gone.has(r.id));
+    if (after.length === before.length) return false;
+    saveStore(after);
+    if (CURRENT_ID && gone.has(CURRENT_ID)) {
+        // Открытый лист удалён на другом устройстве — возвращаемся к журналу
+        CURRENT_ID = null;
+        location.hash = '';
+        showListScreen();
+        showStatus('Лист удалён на другом устройстве', 'warn');
+    } else if (!document.getElementById('list-screen').hidden) {
+        renderList();
+    }
+    return true;
+}
+
+function fetchDeletions(){
+    if (!CLOUD_OK) return;
+    db.collection(DELETIONS_COLLECTION).get().then(qs => {
+        applyDeletions(qs.docs.map(d => d.id));
+    }).catch(function(){ /* офлайн — попробуем позже */ });
+}
+
+function refreshAfterCloudChange(){
+    if (!document.getElementById('list-screen').hidden) renderList();
+    renderActivePanel();
+    refreshOpenSheetIfRemote();
 }
 
 // Разовая синхронизация при старте: подтянуть всё из облака
@@ -451,10 +488,9 @@ function syncFromCloud(){
     if (!CLOUD_OK) return;
     db.collection(SHEETS_COLLECTION).get().then(qs => {
         const recs = qs.docs.map(d => d.data());
-        if (mergeStore(recs)) {
-            if (!document.getElementById('list-screen').hidden) renderList();
-            refreshOpenSheetIfRemote();
-        }
+        const changed = mergeStore(recs);
+        fetchDeletions();
+        if (changed) refreshAfterCloudChange();
     }).catch(err => { console.warn('Облако недоступно:', err); });
 }
 
@@ -464,9 +500,16 @@ function watchCloud(){
     db.collection(SHEETS_COLLECTION).onSnapshot(qs => {
         const recs = qs.docs.map(d => d.data());
         if (!mergeStore(recs)) return;
-        if (!document.getElementById('list-screen').hidden) renderList();
-        refreshOpenSheetIfRemote();
+        refreshAfterCloudChange();
     }, err => { console.warn('Подписка прервана:', err); });
+}
+
+// Живая подписка на надгробия: удаление доезжает до всех устройств моментально
+function watchDeletions(){
+    if (!CLOUD_OK) return;
+    db.collection(DELETIONS_COLLECTION).onSnapshot(qs => {
+        applyDeletions(qs.docs.map(d => d.id));
+    }, err => { console.warn('Подписка на удаления прервана:', err); });
 }
 
 // Применить чужое обновление к открытому листу (если у нас нет несохранённых правок)
@@ -909,11 +952,19 @@ function initServiceWorker(){
     } catch (e) { /* регистрация не удалась — не критично */ }
 }
 
+// Ждём service worker даже если регистрация ещё не завершилась (первое открытие, медленная сеть)
+async function ensureSwReady(){
+    if (!('serviceWorker' in navigator)) return null;
+    if (SW_REG) return SW_REG;
+    try { return await navigator.serviceWorker.ready; } catch (e) { return null; }
+}
+
 async function showReminderNotification(title, body){
     const opts = { body: body, tag: 'vet-reminders' };
     // Основной путь: через service worker — уведомление живёт в шторке
-    if (SW_REG && SW_REG.showNotification) {
-        try { await SW_REG.showNotification(title, opts); return; } catch (e) { /* упадём в fallback */ }
+    const reg = SW_REG || await ensureSwReady();
+    if (reg && reg.showNotification) {
+        try { await reg.showNotification(title, opts); return; } catch (e) { /* упадём в fallback */ }
     }
     // Fallback: уведомление из страницы (работает только пока она на экране)
     try {
@@ -945,6 +996,19 @@ async function registerPushSubscription(){
     } catch (e) { console.warn('Регистрация пушей не удалась:', e); return false; }
 }
 
+// Включение уведомлений: разрешение -> service worker -> токен -> запись в devices.
+// Делает несколько попыток, если service worker или токен приходят не сразу.
+async function enablePushWithRetries(){
+    if (!SW_REG) SW_REG = await ensureSwReady();
+    let ok = await registerPushSubscription();
+    for (let i = 0; i < 3 && !ok; i++) {
+        await new Promise(r => setTimeout(r, 2000));
+        if (!SW_REG) SW_REG = await ensureSwReady();
+        ok = await registerPushSubscription();
+    }
+    return ok;
+}
+
 // === Переключатель уведомлений: выключение удаляет токен ЭТОГО устройства из облака ===
 // У каждого сотрудника свой токен, поэтому выключение не затрагивает других.
 function isPushDisabled(){
@@ -955,16 +1019,17 @@ async function disablePush(){
     localStorage.setItem('vet_push_enabled', 'off');
     const token = localStorage.getItem('vet_push_token');
     // Локальные напоминания гасим сразу
-    if (SW_REG) {
+    const reg = SW_REG || await ensureSwReady();
+    if (reg) {
         try {
-            const nots = await SW_REG.getNotifications({ tag: 'vet-reminders' });
+            const nots = await reg.getNotifications({ tag: 'vet-reminders' });
             nots.forEach(function(n){ n.close(); });
         } catch (e) { /* не критично */ }
     }
     // Токен: удаляем из браузера и из коллекции devices (и по id, и поиском по полю token)
     try {
-        if (SW_REG && firebase.messaging) {
-            try { await firebase.messaging().deleteToken({ serviceWorkerRegistration: SW_REG }); } catch (e) { /* не критично */ }
+        if (reg && firebase.messaging) {
+            try { await firebase.messaging().deleteToken({ serviceWorkerRegistration: reg }); } catch (e) { /* не критично */ }
         }
         if (CLOUD_OK && token) {
             try { await db.collection('devices').doc(token).delete(); } catch (e) { /* не критично */ }
@@ -987,6 +1052,13 @@ async function runPushDiagnostics(){
         const regs = await navigator.serviceWorker.getRegistrations();
         add('2. Service worker', regs.length ? regs.map(r => r.active && r.active.scriptURL).join(' ; ') : 'НЕ ЗАРЕГИСТРИРОВАН');
     } catch (e) { add('2. Service worker', 'ОШИБКА: ' + e.message); }
+    if (isPushDisabled()) {
+        add('3. Токен', 'уведомления выключены — токен не запрашиваем');
+        add('4. Запись в devices', 'пропущена (выключатель ВЫКЛ)');
+        add('5. Токен в памяти', localStorage.getItem('vet_push_token') || 'нет');
+        alert(out.join('\n'));
+        return;
+    }
     try {
         const swReg = await navigator.serviceWorker.ready;
         add('2b. SW готов', 'да');
@@ -1022,9 +1094,10 @@ async function scheduleReminders(){
     if (due.length) lines.push('⏰ Сейчас нужно сделать:\n' + due.join('\n'));
     if (!lines.length) {
         // Ничего не назначено — убираем прежнее напоминание, чтобы не висело зря
-        if (SW_REG) {
+        const reg = SW_REG || await ensureSwReady();
+        if (reg) {
             try {
-                const nots = await SW_REG.getNotifications({ tag: 'vet-reminders' });
+                const nots = await reg.getNotifications({ tag: 'vet-reminders' });
                 nots.forEach(function(n){ n.close(); });
             } catch (e) { /* не критично */ }
         }
@@ -1429,16 +1502,16 @@ document.addEventListener('DOMContentLoaded', () => {
         notifyBtn.disabled = true;
         try {
             if (off) {
-                // Включаем: разрешение -> токен -> запись в devices
+                // Включаем: разрешение -> service worker -> токен -> запись в devices
                 localStorage.setItem('vet_push_enabled', 'on');
                 refreshNotifyBtn();
                 Notification.requestPermission().then(async function(p){
                     refreshNotifyBtn();
                     if (p === 'granted') {
-                        const ok = await registerPushSubscription();
+                        const ok = await enablePushWithRetries();
                         alert(ok
                             ? 'Уведомления включены. Токен устройства записан в облако — напоминания придут даже при закрытом браузере.'
-                            : 'Уведомления включены локально. Облачный токен пока не получен — обновите страницу (Ctrl+Shift+R) и, если нужно, нажмите кнопку ещё раз.');
+                            : 'Уведомления включены локально, но облачный токен не получен. Нажмите «🧪 Диагностика пушей» и пришлите результат.');
                     } else if (p === 'denied') {
                         localStorage.setItem('vet_push_enabled', 'off');
                         refreshNotifyBtn();
@@ -1527,21 +1600,35 @@ document.addEventListener('DOMContentLoaded', () => {
     // Service worker: уведомления через него живут в шторке и не пропадают
     initServiceWorker();
 
-    // Облако: первичная загрузка и живая подписка
+    // Облако: первичная загрузка, живая подписка на листы и на надгробия удалений
     syncFromCloud();
     watchCloud();
+    watchDeletions();
 
     // Если уведомления уже разрешены — сразу проверяем назначения
-    if ('Notification' in window && Notification.permission === 'granted') scheduleReminders();
+    if ('Notification' in window && Notification.permission === 'granted') {
+        scheduleReminders();
+        // и доустанавливаем облачный токен, если он потерялся после обновлений
+        if (!isPushDisabled()) {
+            ensureSwReady().then(reg => { if (reg) { SW_REG = reg; registerPushSubscription(); } });
+        }
+    }
     // Проверка назначений раз в 5 минут
     setInterval(scheduleReminders, 5 * 60 * 1000);
     // Вернулись на вкладку — сразу показываем актуальное напоминание
     document.addEventListener('visibilitychange', function(){
-        if (!document.hidden) scheduleReminders();
+        if (!document.hidden) {
+            scheduleReminders();
+            // Пока страница была скрыта, удаление могло дойти только до снапшота:
+            // на случай пропущенных событий сверяемся с надгробиями
+            fetchDeletions();
+        }
     });
 
-    // Минутный цикл: панель стационара, журнал и подсветки не устаревают
+    // Минутный цикл: панель стационара, журнал и подсветки не устаревают;
+    // заодно проверяем надгробия — на случай офлайн-периодов без снапшота
     setInterval(function(){
+        fetchDeletions();
         renderActivePanel();
         if (!document.getElementById('list-screen').hidden) renderList();
     }, 60000);
