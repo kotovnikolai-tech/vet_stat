@@ -498,6 +498,13 @@ function syncFromCloud(){
 function watchCloud(){
     if (!CLOUD_OK) return;
     db.collection(SHEETS_COLLECTION).onSnapshot(qs => {
+        // Снапшот сам сообщает об исчезнувших документах — реагируем мгновенно
+        const removed = [];
+        qs.docChanges().forEach(ch => {
+            if (ch.type === 'removed') removed.push(ch.doc.id);
+        });
+        if (removed.length) applyDeletions(removed);
+
         const recs = qs.docs.map(d => d.data());
         if (!mergeStore(recs)) return;
         refreshAfterCloudChange();
